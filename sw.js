@@ -1,0 +1,100 @@
+/* Soma — service worker : coquille applicative disponible hors ligne */
+'use strict';
+
+// Incrémenter CACHE_NAME à chaque modification de index.html, styles.css, app.js ou des illustrations.
+const CACHE_NAME = 'soma-shell-v3';
+// Préfixes des caches à purger à l’activation (dont l’ancien nom « fullbody »).
+const CACHE_PREFIXES = ['fullbody-', 'soma-'];
+
+const PRECACHE_FILES = [
+  'index.html',
+  'styles.css?v=10',
+  'app.js?v=13',
+  'manifest.webmanifest',
+  'favicon.ico',
+  'favicon.svg',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'assets/pompes.webp',
+  'assets/tractions-pronation.webp',
+  'assets/dips.webp',
+  'assets/curl.webp',
+  'assets/squat-bulgare.webp',
+  'assets/gainage.webp',
+  'assets/pompes-diamant.webp',
+  'assets/rowing-haltere.webp',
+  'assets/elevations-laterales.webp',
+  'assets/triceps.webp',
+  'assets/crunch.webp',
+  'assets/releves-jambes.webp',
+];
+
+function scopeUrl(path) {
+  return new URL(path, self.registration.scope).href;
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(
+        PRECACHE_FILES.map((file) => new Request(scopeUrl(file), { cache: 'reload' }))
+      ))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) => CACHE_PREFIXES.some((prefix) => key.startsWith(prefix)) && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Navigation : réseau d’abord pour récupérer la dernière version, cache en secours hors ligne.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(scopeUrl('index.html'), copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(scopeUrl('index.html'))
+          .then((cached) => cached || new Response('Application indisponible hors ligne.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })))
+    );
+    return;
+  }
+
+  // Ressources statiques : cache d’abord (déjà précachées ou mises en cache au fil de l’eau).
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      });
+    })
+  );
+});

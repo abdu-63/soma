@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Soma — variante B bloc</title>
+  <rect width="256" height="256" rx="57.6" fill="#DF562E"/>
+  <g fill="#FFFFFF" transform="translate(43.19 43.52) scale(0.66)">
+      <path d="M59 56 A24 24 0 0 1 107 56 V200 A24 24 0 0 1 59 200 Z M134 32 H154 A44 44 0 0 1 198 76 V96 A44 44 0 0 1 154 140 H134 A44 44 0 0 1 90 96 V76 A44 44 0 0 1 134 32 Z M134 116 H154 A44 44 0 0 1 198 160 V180 A44 44 0 0 1 154 224 H134 A44 44 0 0 1 90 180 V160 A44 44 0 0 1 134 116 Z M142 66 A14 14 0 0 0 128 80 V90 A14 14 0 0 0 142 104 H152 A14 14 0 0 0 166 90 V80 A14 14 0 0 0 152 66 H142 Z M142 152 A14 14 0 0 0 128 166 V176 A14 14 0 0 0 142 190 H152 A14 14 0 0 0 166 176 V166 A14 14 0 0 0 152 152 H142 Z"/>
+  </g>
+</svg>

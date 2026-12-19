@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Soma — variante Plaque ouverte</title>
+  <rect width="256" height="256" rx="57.6" fill="#DF562E"/>
+  <g fill="#FFFFFF" transform="translate(48.64 48.64) scale(0.62)">
+      <path d="M175.72 40.12 A100 100 0 1 0 215.88 80.28 A20 20 0 0 0 180.73 99.37 A60 60 0 1 1 156.63 75.27 A20 20 0 0 0 175.72 40.12 Z M105 115 H151 A13 13 0 0 1 164 128 V128 A13 13 0 0 1 151 141 H105 A13 13 0 0 1 92 128 V128 A13 13 0 0 1 105 115 Z"/>
+  </g>
+</svg>

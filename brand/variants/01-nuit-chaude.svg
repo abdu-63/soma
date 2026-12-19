@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Soma — variante Nuit chaude</title>
+  <defs>
+<linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A2420"/><stop offset="0.55" stop-color="#1B1B19"/><stop offset="1" stop-color="#3B2419"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="57.6" fill="url(#tile)"/>
+  <g fill="#FF8259" transform="translate(43.52 43.52) scale(0.66)">
+      <path d="M59 56 A24 24 0 0 1 107 56 V200 A24 24 0 0 1 59 200 Z M87.00 87.00 A55 55 0 1 1 197.00 87.00 A55 55 0 1 1 87.00 87.00 Z M87.00 169.00 A55 55 0 1 1 197.00 169.00 A55 55 0 1 1 87.00 169.00 Z M126.00 87.00 A20 20 0 1 0 166.00 87.00 A20 20 0 1 0 126.00 87.00 Z M126.00 169.00 A20 20 0 1 0 166.00 169.00 A20 20 0 1 0 126.00 169.00 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Soma — Carnet d’entraînement</title>
+  <meta name="description" content="Programme full body maison en deux séances alternées : pompes, tractions, dips, curl, squat bulgare, gainage et plus.">
+  <meta name="theme-color" content="#F3F2EE" id="metaTheme">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Soma">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>
+    try {
+      var saved = JSON.parse(localStorage.getItem('fullbody.v1') || '{}');
+      var pref = saved.theme || 'auto';
+      var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="styles.css?v=10">
+</head>
+<body>
+  <a class="skip-link" href="#main">Aller au contenu</a>
+
+  <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8a1 1 0 0 0 1.52.85l10.2-6.4a1 1 0 0 0 0-1.7L9.52 4.75A1 1 0 0 0 8 5.6Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.6 4.4 4.4L19 6.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 9v6M3.5 10.2v3.6M17.5 9v6M20.5 10.2v3.6M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15.5v-4M12.5 15.5V8M17 15.5v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 6.2v11.6a.8.8 0 0 0 1.25.66l8.75-5.8a.8.8 0 0 0 0-1.32L6.25 5.54A.8.8 0 0 0 5 6.2ZM18.5 5.5v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5.2c0-.66.54-1.2 1.2-1.2h2.6c.66 0 1.2.54 1.2 1.2V7M6.8 7l.8 11.4c.05.9.8 1.6 1.7 1.6h5.4c.9 0 1.65-.7 1.7-1.6L17.2 7M10 10.8v5.4M14 10.8v5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.7 9l5.5 1.7-5.5 1.7L12 18l-1.7-5.6L4.8 10.7 10.3 9 12 3.5ZM18.6 16.2l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8.1 8.1 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4.5 9.5v5h3.2l4.3 3.5V6L7.7 9.5H4.5ZM15.3 9.2a4 4 0 0 1 0 5.6M17.8 6.7a7.5 7.5 0 0 1 0 10.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <header class="top">
+      <div class="top-copy">
+        <p class="eyebrow" id="headerEyebrow">Programme maison</p>
+        <h1 class="page-title" id="pageTitle">Soma</h1>
+      </div>
+      <div class="top-mark" aria-hidden="true">
+        <svg><use href="#i-dumbbell"/></svg>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <!-- ───────────── Séances ───────────── -->
+      <section class="view" id="view-sessions" aria-label="Séances">
+        <div id="hero"></div>
+
+        <div class="seg-wrap">
+          <div class="segmented" id="sessionSeg" role="tablist" aria-label="Choisir une séance">
+            <span class="seg-pill" id="segPill" aria-hidden="true"></span>
+            <button class="seg-btn" type="button" role="tab" id="segA" data-session="A" aria-selected="true" aria-controls="exerciseList" tabindex="0">
+              <span class="seg-title">Séance A</span>
+              <span class="seg-sub">6 exercices</span>
+            </button>
+            <button class="seg-btn" type="button" role="tab" id="segB" data-session="B" aria-selected="false" aria-controls="exerciseList" tabindex="-1">
+              <span class="seg-title">Séance B</span>
+              <span class="seg-sub">6 exercices</span>
+            </button>
+          </div>
+          <p class="seg-note">3 séances par semaine, en alternant A et B · repos 60–90 s</p>
+        </div>
+
+        <div class="list-head">
+          <h2 id="listTitle">Séance A</h2>
+          <span class="list-count" id="listCount">6 exercices · 20 séries</span>
+        </div>
+        <div class="exercise-list" id="exerciseList" role="tabpanel" aria-labelledby="segA"></div>
+        <p class="credit">Illustrations animées adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
+      </section>
+
+      <!-- ───────────── Progrès ───────────── -->
+      <section class="view" id="view-progress" aria-label="Progrès" hidden>
+        <div id="weekCard"></div>
+
+        <div class="stats-grid" id="statsGrid" aria-label="Statistiques globales"></div>
+
+        <div class="section-head">
+          <h2>Historique</h2>
+          <span class="section-count" id="historyCount"></span>
+        </div>
+        <div class="group-card" id="historyList"></div>
+
+        <div class="section-head">
+          <h2>Repères de progression</h2>
+        </div>
+        <div class="group-card tips-card" id="tipsList"></div>
+
+        <div class="section-head">
+          <h2>Réglages</h2>
+        </div>
+        <div class="group-card settings-card">
+          <div class="setting-row setting-col">
+            <div class="setting-label">
+              <span class="setting-ic"><svg aria-hidden="true"><use href="#i-moon"/></svg></span>
+              <div><strong>Apparence</strong><span>Suivre le système ou forcer un thème</span></div>
+            </div>
+            <div class="mini-seg" id="themeSeg" role="group" aria-label="Apparence">
+              <button type="button" data-theme-opt="auto" class="is-active" aria-pressed="true">Auto</button>
+              <button type="button" data-theme-opt="light" aria-pressed="false">Clair</button>
+              <button type="button" data-theme-opt="dark" aria-pressed="false">Sombre</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <span class="setting-ic"><svg aria-hidden="true"><use href="#i-sound"/></svg></span>
+              <div><strong>Son en fin de repos</strong><span>Un léger carillon pour reprendre</span></div>
+            </div>
+            <button type="button" class="switch" id="soundSwitch" role="switch" aria-checked="true" aria-label="Son en fin de repos"><span></span></button>
+          </div>
+        </div>
+
+        <button type="button" class="danger-link" id="clearDataBtn">
+          <svg aria-hidden="true"><use href="#i-trash"/></svg> Effacer mes données
+        </button>
+        <p class="credit">Tes données restent uniquement sur cet appareil. Illustrations adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
+      </section>
+    </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="Navigation principale">
+      <span class="tab-indicator" id="tabIndicator" aria-hidden="true"></span>
+      <button class="tab-btn is-active" type="button" data-tab="sessions" aria-current="page">
+        <svg aria-hidden="true"><use href="#i-dumbbell"/></svg><span>Séances</span>
+      </button>
+      <button class="tab-btn" type="button" data-tab="progress">
+        <svg aria-hidden="true"><use href="#i-chart"/></svg><span>Progrès</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ───────────── Fiche exercice ───────────── -->
+  <div class="layer" id="detailLayer" hidden>
+    <div class="scrim" data-dismiss="detail"></div>
+    <section class="sheet sheet-detail" role="dialog" aria-modal="true" aria-labelledby="detailTitle" tabindex="-1">
+      <div class="sheet-grip" data-drag="detail" aria-hidden="true"><span></span></div>
+      <div class="detail-scroll" id="detailContent"></div>
+    </section>
+  </div>
+
+  <!-- ───────────── Lecteur de séance ───────────── -->
+  <div class="layer layer-player" id="playerLayer" hidden>
+    <div class="scrim" data-dismiss="player"></div>
+    <section class="sheet sheet-player" role="dialog" aria-modal="true" aria-labelledby="playerHeading" tabindex="-1">
+      <div class="player-content" id="playerContent"></div>
+    </section>
+  </div>
+
+  <!-- ───────────── Repos ───────────── -->
+  <div class="layer layer-rest" id="restLayer" hidden>
+    <div class="scrim"></div>
+    <section class="sheet sheet-rest" role="dialog" aria-modal="true" aria-labelledby="restTitle" tabindex="-1">
+      <div class="sheet-grip" data-drag="rest" aria-hidden="true"><span></span></div>
+      <div class="rest-body">
+        <p class="eyebrow" id="restTitle">Repos</p>
+        <p class="rest-next" id="restNext">Prochaine série</p>
+        <div class="rest-clock" aria-live="off">
+          <svg class="rest-ring" viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="rest-track" cx="110" cy="110" r="96"/>
+            <circle class="rest-progress" id="restProgress" cx="110" cy="110" r="96"/>
+          </svg>
+          <div class="rest-time"><span id="restTime" role="timer">01:30</span><small id="restHint">Respire, ça revient</small></div>
+        </div>
+        <div class="rest-actions">
+          <button type="button" class="rest-adjust" data-action="rest-minus" aria-label="Retirer 15 secondes">−15 s</button>
+          <button type="button" class="rest-adjust" data-action="rest-plus" aria-label="Ajouter 15 secondes">+15 s</button>
+        </div>
+        <button type="button" class="btn btn-soft btn-block" data-action="rest-skip">Passer le repos</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ───────────── Confirmation ───────────── -->
+  <div class="layer layer-confirm" id="confirmLayer" hidden>
+    <div class="scrim scrim-strong" data-dismiss="confirm"></div>
+    <section class="alert" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc" tabindex="-1">
+      <h2 id="confirmTitle">Effacer tes progrès ?</h2>
+      <p id="confirmDesc">Toutes tes séances enregistrées et ta séance en cours seront supprimées. Cette action est irréversible.</p>
+      <div class="alert-actions">
+        <button type="button" class="alert-btn" data-action="confirm-cancel">Annuler</button>
+        <button type="button" class="alert-btn alert-danger" data-action="confirm-clear">Effacer</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js?v=13"></script>
+</body>
+</html>
