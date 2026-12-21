@@ -1611,6 +1611,7 @@
     const a = state.active;
     if (!a || !a.rest) return;
     scheduleRestTimer();
+    syncWakeLock();
     if (restOpen) return;
     restOpen = true;
     el.restProgress.style.strokeDashoffset = String(REST_CIRCUMFERENCE);
@@ -1895,12 +1896,17 @@
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
 
-    // Retour au premier plan : on recale le jour et on rattrape un repos qui aurait expiré.
+    // Retour au premier plan : on recale le jour, on rattrape un repos expiré et on réactive l’écran allumé.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
+      syncWakeLock();
       checkDayRollover();
       if (state.active && state.active.rest) restTick();
     });
+
+    // Certains navigateurs n’autorisent la demande qu’après une interaction : on réessaie au premier contact.
+    document.addEventListener('pointerdown', syncWakeLock, { passive: true });
+    document.addEventListener('keydown', syncWakeLock, { passive: true });
   }
 
   let restTimer = 0;
@@ -1947,6 +1953,37 @@
   }
 
   /* ══════════════════════════════════════════════════════════
+     Écran allumé (Screen Wake Lock)
+     ══════════════════════════════════════════════════════════ */
+
+  // Garde l’écran allumé tant que l’application est ouverte et visible.
+  let wakeLockSentinel = null;
+  let wakeLockPending = null;
+  let wakeLockLastFail = 0;
+
+  function syncWakeLock() {
+    if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+    if (document.visibilityState !== 'visible') return;
+    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+    wakeLockSentinel = null;
+    if (wakeLockPending) return;
+    if (Date.now() - wakeLockLastFail < 15000) return;
+    wakeLockPending = navigator.wakeLock.request('screen')
+      .then((sentinel) => {
+        wakeLockSentinel = sentinel;
+        sentinel.addEventListener('release', () => {
+          if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+        });
+        return sentinel;
+      })
+      .catch(() => {
+        // Refus du navigateur (faible consommation, permission…) : l’app continue normalement.
+        wakeLockLastFail = Date.now();
+      })
+      .finally(() => { wakeLockPending = null; });
+  }
+
+  /* ══════════════════════════════════════════════════════════
      Démarrage
      ══════════════════════════════════════════════════════════ */
 
@@ -1972,6 +2009,7 @@
     // Si une séance est en cours, on laisse l’utilisateur sur l’accueil avec « Reprendre ».
     scheduleDayCheck();
     if (state.active && state.active.rest) scheduleRestTimer();
+    syncWakeLock();
 
     // PWA : le service worker précache l’application pour un usage hors ligne.
     registerServiceWorker();
