@@ -1611,7 +1611,7 @@
     const a = state.active;
     if (!a || !a.rest) return;
     scheduleRestTimer();
-    syncWakeLock();
+    syncWakeLock(true);
     if (restOpen) return;
     restOpen = true;
     el.restProgress.style.strokeDashoffset = String(REST_CIRCUMFERENCE);
@@ -1899,14 +1899,14 @@
     // Retour au premier plan : on recale le jour, on rattrape un repos expiré et on réactive l’écran allumé.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
-      syncWakeLock();
+      syncWakeLock(true);
       checkDayRollover();
       if (state.active && state.active.rest) restTick();
     });
 
-    // Certains navigateurs n’autorisent la demande qu’après une interaction : on réessaie au premier contact.
-    document.addEventListener('pointerdown', syncWakeLock, { passive: true });
-    document.addEventListener('keydown', syncWakeLock, { passive: true });
+    // iOS n’accorde le verrou qu’après une interaction explicite : on redemande à chaque contact.
+    document.addEventListener('pointerdown', () => syncWakeLock(true), { passive: true });
+    document.addEventListener('keydown', () => syncWakeLock(true), { passive: true });
   }
 
   let restTimer = 0;
@@ -1961,13 +1961,13 @@
   let wakeLockPending = null;
   let wakeLockLastFail = 0;
 
-  function syncWakeLock() {
+  function syncWakeLock(force = false) {
     if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
     if (document.visibilityState !== 'visible') return;
     if (wakeLockSentinel && !wakeLockSentinel.released) return;
     wakeLockSentinel = null;
     if (wakeLockPending) return;
-    if (Date.now() - wakeLockLastFail < 15000) return;
+    if (!force && Date.now() - wakeLockLastFail < 15000) return;
     wakeLockPending = navigator.wakeLock.request('screen')
       .then((sentinel) => {
         wakeLockSentinel = sentinel;
