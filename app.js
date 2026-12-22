@@ -644,6 +644,7 @@
     tipsList: $('#tipsList'),
     themeSeg: $('#themeSeg'),
     soundSwitch: $('#soundSwitch'),
+    wakeLockStatus: $('#wakeLockStatus'),
     clearDataBtn: $('#clearDataBtn'),
     tabbar: $('#tabbar'),
     tabIndicator: $('#tabIndicator'),
@@ -1247,6 +1248,7 @@
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     el.soundSwitch.setAttribute('aria-checked', state.soundOn ? 'true' : 'false');
+    updateWakeLockStatus();
     el.clearDataBtn.hidden = !(state.history.length || state.active);
   }
 
@@ -1904,9 +1906,13 @@
       if (state.active && state.active.rest) restTick();
     });
 
-    // iOS n’accorde le verrou qu’après une interaction explicite : on redemande à chaque contact.
-    document.addEventListener('pointerdown', () => syncWakeLock(true), { passive: true });
-    document.addEventListener('keydown', () => syncWakeLock(true), { passive: true });
+    // iOS n’accorde le verrou qu’après une interaction explicite : on redemande à chaque contact ou clic.
+    const retryWakeLock = () => syncWakeLock(true);
+    document.addEventListener('pointerdown', retryWakeLock, { passive: true });
+    document.addEventListener('pointerup', retryWakeLock, { passive: true });
+    document.addEventListener('touchend', retryWakeLock, { passive: true });
+    document.addEventListener('click', retryWakeLock, { passive: true });
+    document.addEventListener('keydown', retryWakeLock, { passive: true });
   }
 
   let restTimer = 0;
@@ -1961,26 +1967,73 @@
   let wakeLockPending = null;
   let wakeLockLastFail = 0;
 
+  const WAKE_LOCK_REASON = {
+    active: 'Actif · l’écran reste allumé',
+    unsupported: 'Non pris en charge par ce navigateur',
+    hidden: 'En pause · l’app est en arrière-plan',
+    pending: 'Activation…',
+    refused: 'Refusé · touche l’écran pour réessayer',
+    waiting: 'En attente d’un toucher',
+  };
+
+  function wakeLockState() {
+    if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return 'unsupported';
+    if (wakeLockSentinel && !wakeLockSentinel.released) return 'active';
+    if (document.visibilityState !== 'visible') return 'hidden';
+    if (wakeLockPending) return 'pending';
+    if (wakeLockLastFail && Date.now() - wakeLockLastFail < 15000) return 'refused';
+    return 'waiting';
+  }
+
+  function updateWakeLockStatus() {
+    const node = el.wakeLockStatus;
+    if (!node) return;
+    const text = WAKE_LOCK_REASON[wakeLockState()];
+    if (node.textContent !== text) node.textContent = text;
+  }
+
   function syncWakeLock(force = false) {
-    if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
-    if (document.visibilityState !== 'visible') return;
-    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+    if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
+      updateWakeLockStatus();
+      return;
+    }
+    if (document.visibilityState !== 'visible') {
+      updateWakeLockStatus();
+      return;
+    }
+    if (wakeLockSentinel && !wakeLockSentinel.released) {
+      updateWakeLockStatus();
+      return;
+    }
     wakeLockSentinel = null;
-    if (wakeLockPending) return;
-    if (!force && Date.now() - wakeLockLastFail < 15000) return;
+    if (wakeLockPending) {
+      updateWakeLockStatus();
+      return;
+    }
+    if (!force && Date.now() - wakeLockLastFail < 15000) {
+      updateWakeLockStatus();
+      return;
+    }
     wakeLockPending = navigator.wakeLock.request('screen')
       .then((sentinel) => {
         wakeLockSentinel = sentinel;
         sentinel.addEventListener('release', () => {
           if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+          updateWakeLockStatus();
         });
+        updateWakeLockStatus();
         return sentinel;
       })
       .catch(() => {
         // Refus du navigateur (faible consommation, permission…) : l’app continue normalement.
         wakeLockLastFail = Date.now();
+        updateWakeLockStatus();
       })
-      .finally(() => { wakeLockPending = null; });
+      .finally(() => {
+        wakeLockPending = null;
+        updateWakeLockStatus();
+      });
+    updateWakeLockStatus();
   }
 
   /* ══════════════════════════════════════════════════════════
