@@ -9,6 +9,7 @@
   const STORAGE_KEY = 'fullbody.v1';
   const WEEK_GOAL = 3;
   const REST_CIRCUMFERENCE = 2 * Math.PI * 96;
+  const HOLD_CIRCUMFERENCE = 2 * Math.PI * 52;
   const HERO_RING_CIRCUMFERENCE = 2 * Math.PI * 32;
 
   const PROGRAM = {
@@ -155,6 +156,11 @@
 
   function setsLabel(ex) { return `${ex.sets} × ${ex.reps}`; }
 
+  function timedTargetSec(ex) {
+    const match = /^(\d+)\s*s$/.exec(ex && ex.reps ? ex.reps : '');
+    return match ? Number(match[1]) : 0;
+  }
+
   function targetHint(ex) {
     if (ex.reps === 'max') return 'Objectif : maximum de répétitions';
     if (ex.reps.includes('par jambe')) return `Objectif : ${ex.reps.split(' ')[0]} répétitions par jambe`;
@@ -221,6 +227,15 @@
         rest = { endsAt, totalMs: Math.max(1000, totalMs), origin, advanceTo };
       }
     }
+    let hold = null;
+    if (timedTargetSec(prog.exercises[ci]) && raw.hold && typeof raw.hold === 'object') {
+      const elapsedMs = Number(raw.hold.elapsedMs);
+      const startedAt = Number(raw.hold.startedAt);
+      if (Number.isFinite(elapsedMs) && elapsedMs >= 0) {
+        const running = raw.hold.running === true && Number.isFinite(startedAt) && startedAt > 0;
+        hold = { elapsedMs: Math.min(elapsedMs, 4 * 3600 * 1000), running, startedAt: running ? startedAt : 0 };
+      }
+    }
     return {
       session: raw.session,
       startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : Date.now(),
@@ -228,6 +243,7 @@
       done,
       skipped,
       rest,
+      hold,
     };
   }
 
@@ -1313,6 +1329,7 @@
     a.skipped[ctxIndex] = false;
     a.currentIndex = ctxIndex;
     a.rest = null;
+    clearHoldTimer(a);
     saveState();
     if (restOpen) { restSheet.hideSilently(); restOpen = false; }
     if (playerOpen) {
@@ -1346,6 +1363,7 @@
       done: prog.exercises.map((ex) => Array(ex.sets).fill(false)),
       skipped: prog.exercises.map(() => false),
       rest: null,
+      hold: null,
     };
     saveState();
     haptic(10);
@@ -1386,6 +1404,30 @@
     const doneTotal = countDone(a);
     const pct = totalSets ? (doneTotal / totalSets) * 100 : 0;
     const status = firstUndone < 0 ? 'Série terminée' : `Valider la série ${firstUndone + 1}`;
+    const holdTargetSec = timedTargetSec(ex);
+    const holdHTML = holdTargetSec ? `
+          <div class="hold-card" id="holdCard">
+            <div class="hold-head">
+              <span class="section-label">Chrono de tenue</span>
+              <span class="hold-goal">Objectif ${holdTargetSec} s</span>
+            </div>
+            <div class="hold-main">
+              <div class="hold-clock" role="timer" aria-label="Temps de tenue écoulé">
+                <svg class="hold-ring" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="hold-track" cx="60" cy="60" r="52"/>
+                  <circle class="hold-progress" id="holdProgress" cx="60" cy="60" r="52"/>
+                </svg>
+                <span class="hold-time" id="holdTime">00:00</span>
+              </div>
+              <div class="hold-side">
+                <p class="hold-status" id="holdStatus" role="status">Prêt · objectif ${holdTargetSec} s</p>
+                <div class="hold-actions">
+                  <button type="button" class="hold-btn hold-btn-primary" id="holdToggle" data-action="hold-toggle"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Démarrer</span></button>
+                  <button type="button" class="hold-btn" id="holdReset" data-action="hold-reset" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>Réinitialiser</span></button>
+                </div>
+              </div>
+            </div>
+          </div>` : '';
 
     return `
       <div class="player-head">
@@ -1408,6 +1450,7 @@
             <span class="chip">${esc(setsLabel(ex))}</span>
             <span class="detail-muscles">${esc(ex.muscles)}</span>
           </div>
+          ${holdHTML}
           <div class="callout">
             <svg aria-hidden="true"><use href="#i-spark"/></svg>
             <p><strong>Conseil.</strong> ${esc(ex.tip)}</p>
@@ -1444,6 +1487,16 @@
     if (animate && !reduceMotion) {
       const intro = $('.player-media', el.playerContent);
       if (intro) intro.animate([{ opacity: 0, transform: 'translateY(10px) scale(.99)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+    }
+    stopHoldTimer();
+    const exNow = PROGRAM[a.session].exercises[a.currentIndex];
+    const holdTarget = timedTargetSec(exNow);
+    if (holdTarget) {
+      holdTargetAnnounced = holdElapsed(a) >= holdTarget * 1000;
+      updateHoldUI();
+      if (a.hold && a.hold.running) scheduleHoldTimer();
+    } else {
+      holdTargetAnnounced = false;
     }
     if (focus && playerOpen && topLayer() === playerSheet) {
       const primary = $('[data-action="complete-set"]', el.playerContent);
@@ -1498,6 +1551,7 @@
     if (!a) return;
     haptic(12);
     primeAudio();
+    clearHoldTimer(a);
     if (sessionFinished(a)) { completeSession(); return; }
     const ex = PROGRAM[a.session].exercises[exIdx];
     const advanceTo = a.done[exIdx].every(Boolean) ? nextExerciseIndex(a, exIdx) : exIdx;
@@ -1549,6 +1603,7 @@
     skipLockUntil = performance.now() + 340;
     const idx = a.currentIndex;
     a.skipped[idx] = true;
+    clearHoldTimer(a);
     if (sessionFinished(a)) {
       if (countDone(a) === 0) {
         // Toutes les séries passées : on abandonne proprement la séance.
@@ -1573,6 +1628,7 @@
 
   function minimizePlayer(velocity = 0) {
     if (!playerOpen) return;
+    pauseHoldTimer();
     // Sur l’écran de fin de séance (active déjà enregistrée), Échap ou le scrim ferment la feuille.
     if (playerMode === 'completion' || !state.active) {
       playerSheet.close({ velocity: Number.isFinite(velocity) ? Math.max(0, velocity) : 0 });
@@ -1580,6 +1636,150 @@
     }
     if (restOpen) { restSheet.hideSilently(); restOpen = false; }
     playerSheet.close({ velocity });
+  }
+
+  /* ───────────── Chrono de tenue (gainage) ───────────── */
+
+  let holdTimer = 0;
+  let holdTargetAnnounced = false;
+
+  function holdElapsed(a, now = Date.now()) {
+    const hold = a && a.hold;
+    if (!hold) return 0;
+    const base = Math.max(0, Number(hold.elapsedMs) || 0);
+    const live = hold.running && Number.isFinite(hold.startedAt) ? Math.max(0, now - hold.startedAt) : 0;
+    return Math.min(base + live, 4 * 3600 * 1000);
+  }
+
+  function fmtHold(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    return `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
+  }
+
+  function stopHoldTimer() {
+    if (holdTimer) {
+      window.clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+  }
+
+  function clearHoldTimer(a) {
+    stopHoldTimer();
+    holdTargetAnnounced = false;
+    if (a) a.hold = null;
+  }
+
+  function pauseHoldTimer() {
+    const a = state.active;
+    if (!a || !a.hold) { stopHoldTimer(); return; }
+    if (a.hold.running) {
+      a.hold.elapsedMs = holdElapsed(a);
+      a.hold.running = false;
+      a.hold.startedAt = 0;
+      saveState();
+    }
+    stopHoldTimer();
+    updateHoldUI();
+  }
+
+  function resetHoldTimer() {
+    const a = state.active;
+    if (!a || playerMode !== 'workout') return;
+    clearHoldTimer(a);
+    saveState();
+    haptic(4);
+    updateHoldUI();
+  }
+
+  function toggleHoldTimer() {
+    const a = state.active;
+    if (!a || a.rest || playerMode !== 'workout') return;
+    const ex = PROGRAM[a.session].exercises[a.currentIndex];
+    const targetSec = timedTargetSec(ex);
+    if (!targetSec) return;
+    haptic(5);
+    primeAudio();
+    if (a.hold && a.hold.running) {
+      a.hold.elapsedMs = holdElapsed(a);
+      a.hold.running = false;
+      a.hold.startedAt = 0;
+      stopHoldTimer();
+      saveState();
+      updateHoldUI();
+      return;
+    }
+    if (!a.hold) a.hold = { elapsedMs: 0, running: false, startedAt: 0 };
+    if (holdElapsed(a) < targetSec * 1000) holdTargetAnnounced = false;
+    a.hold.running = true;
+    a.hold.startedAt = Date.now();
+    saveState();
+    updateHoldUI();
+    scheduleHoldTimer();
+  }
+
+  function scheduleHoldTimer() {
+    stopHoldTimer();
+    const a = state.active;
+    if (!a || !a.hold || !a.hold.running || playerMode !== 'workout' || restOpen) return;
+    holdTimer = window.setTimeout(holdTick, 100);
+  }
+
+  function holdTick() {
+    holdTimer = 0;
+    const a = state.active;
+    if (!a || !a.hold || !a.hold.running || playerMode !== 'workout' || restOpen) return;
+    updateHoldUI();
+    scheduleHoldTimer();
+  }
+
+  function updateHoldUI() {
+    const a = state.active;
+    const card = $('#holdCard', el.playerContent);
+    if (!a || !card) return;
+    const ex = PROGRAM[a.session].exercises[a.currentIndex];
+    const targetSec = timedTargetSec(ex);
+    if (!targetSec) return;
+    const elapsed = holdElapsed(a);
+    const targetMs = targetSec * 1000;
+    const running = Boolean(a.hold && a.hold.running);
+    const reached = elapsed >= targetMs;
+    const timeEl = $('#holdTime', card);
+    const clock = fmtHold(elapsed);
+    if (timeEl && timeEl.textContent !== clock) timeEl.textContent = clock;
+    const progress = $('#holdProgress', card);
+    if (progress) {
+      const frac = clamp(elapsed / targetMs, 0, 1);
+      progress.style.strokeDashoffset = String(HOLD_CIRCUMFERENCE * (1 - frac));
+    }
+    card.classList.toggle('is-running', running);
+    card.classList.toggle('is-hit', reached);
+    const status = $('#holdStatus', card);
+    if (status) {
+      let text;
+      if (reached) {
+        const over = Math.floor((elapsed - targetMs) / 1000);
+        text = over > 0 ? `Objectif atteint · +${over} s` : `Objectif atteint · ${targetSec} s`;
+      } else if (running) text = 'En cours';
+      else if (elapsed > 0) text = 'En pause';
+      else text = `Prêt · objectif ${targetSec} s`;
+      if (status.textContent !== text) status.textContent = text;
+    }
+    const toggle = $('#holdToggle', card);
+    if (toggle) {
+      const label = running ? 'Pause' : (elapsed > 0 ? 'Reprendre' : 'Démarrer');
+      const span = $('span', toggle);
+      if (span && span.textContent !== label) span.textContent = label;
+      const use = $('use', toggle);
+      const icon = running ? '#i-pause' : '#i-play';
+      if (use && use.getAttribute('href') !== icon) use.setAttribute('href', icon);
+    }
+    const reset = $('#holdReset', card);
+    if (reset) reset.disabled = !(elapsed > 0 || running);
+    if (reached && !holdTargetAnnounced) {
+      holdTargetAnnounced = true;
+      haptic([20, 35, 20]);
+      playChime(false);
+    }
   }
 
   /* ───────────── Repos ───────────── */
@@ -1684,6 +1884,7 @@
     const prog = PROGRAM[a.session];
     const setsDone = countDone(a);
     if (setsDone === 0) {
+      clearHoldTimer(a);
       state.active = null;
       saveState();
       if (restOpen) { restSheet.hideSilently(); restOpen = false; }
@@ -1693,6 +1894,7 @@
       return;
     }
     const now = Date.now();
+    clearHoldTimer(a);
     const log = {
       id: `s${now}`,
       session: a.session,
@@ -1791,6 +1993,7 @@
   function clearAllData() {
     const keepTheme = state.theme;
     const keepSound = state.soundOn;
+    clearHoldTimer(state.active);
     state = { ...defaultState(), theme: keepTheme, soundOn: keepSound };
     completionLog = null;
     playerMode = 'workout';
@@ -1828,6 +2031,8 @@
           case 'rest-minus': adjustRest(-15); break;
           case 'rest-plus': adjustRest(15); break;
           case 'rest-skip': skipRest(); break;
+          case 'hold-toggle': toggleHoldTimer(); break;
+          case 'hold-reset': resetHoldTimer(); break;
           case 'finish-completion': finishCompletion(); break;
           case 'confirm-cancel': closeConfirm(); break;
           case 'confirm-clear': if (confirmLayerCtrl.isOpen) clearAllData(); break;
@@ -1904,6 +2109,10 @@
       syncWakeLock(true);
       checkDayRollover();
       if (state.active && state.active.rest) restTick();
+      if (playerOpen && state.active && state.active.hold && state.active.hold.running) {
+        updateHoldUI();
+        scheduleHoldTimer();
+      }
     });
 
     // iOS n’accorde le verrou qu’après une interaction explicite : on redemande à chaque contact ou clic.

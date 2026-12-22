@@ -2,14 +2,14 @@
 'use strict';
 
 // Incrémenter CACHE_NAME à chaque modification de index.html, styles.css, app.js ou des illustrations.
-const CACHE_NAME = 'soma-shell-v6';
+const CACHE_NAME = 'soma-shell-v7';
 // Préfixes des caches à purger à l’activation (dont l’ancien nom « fullbody »).
 const CACHE_PREFIXES = ['fullbody-', 'soma-'];
 
 const PRECACHE_FILES = [
   'index.html',
-  'styles.css?v=10',
-  'app.js?v=16',
+  'styles.css?v=11',
+  'app.js?v=17',
   'manifest.webmanifest',
   'favicon.ico',
   'favicon.svg',

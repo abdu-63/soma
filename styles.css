@@ -1269,6 +1269,96 @@ img, svg { display: block; }
 }
 .player-meta .chip { margin-top: 0; }
 
+.hold-card {
+  margin-top: 15px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.hold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hold-goal {
+  font-size: .78rem;
+  font-weight: 650;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.hold-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.hold-clock {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+}
+.hold-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.hold-ring circle { fill: none; stroke-width: 8; }
+.hold-track { stroke: var(--line); }
+.hold-progress {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 326.73;
+  stroke-dashoffset: 326.73;
+  transition: stroke-dashoffset 150ms linear;
+}
+.hold-time {
+  position: relative;
+  font-size: 1.85rem;
+  font-weight: 820;
+  line-height: 1;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.hold-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.hold-status {
+  min-height: 1.4em;
+  font-size: .8rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.hold-card.is-hit .hold-status { color: var(--accent-ink); }
+.hold-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hold-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: .84rem;
+  font-weight: 720;
+  transition: transform 160ms var(--ease-out), background 160ms ease, opacity 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.hold-btn svg { width: 17px; height: 17px; flex: none; }
+.hold-btn:hover { background: var(--accent-soft); }
+.hold-btn:active { transform: scale(.95); }
+.hold-btn-primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-contrast);
+  box-shadow: 0 6px 16px var(--accent-glow);
+}
+.hold-btn-primary:hover { background: var(--accent-fill-hover); }
+.hold-btn:disabled { opacity: .4; pointer-events: none; }
+
 .sets-card {
   margin-top: 15px;
   padding: 14px;
@@ -1579,6 +1669,8 @@ img, svg { display: block; }
   .stat strong { font-size: 1.16rem; }
   .player-scroll { padding-left: 14px; padding-right: 14px; }
   .player-foot { padding-left: 14px; padding-right: 14px; }
+  .hold-clock { width: 96px; height: 96px; }
+  .hold-time { font-size: 1.6rem; }
   .day-dot { width: 32px; height: 32px; font-size: .78rem; }
   .rest-time span { font-size: 2.55rem; }
 }
