@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Soma — Carnet d’entraînement</title>
-  <meta name="description" content="Programme full body maison en deux séances alternées : pompes, tractions, dips, curl, squat bulgare, gainage et plus.">
+  <meta name="description" content="Programme full body maison en deux séances alternées : 20 exercices ciblant les différents faisceaux musculaires, abdos hauts, bas et obliques, pectoraux, dos, bras, fessiers et mollets.">
   <meta name="theme-color" content="#F3F2EE" id="metaTheme">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,7 +23,7 @@
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -65,11 +65,11 @@
             <span class="seg-pill" id="segPill" aria-hidden="true"></span>
             <button class="seg-btn" type="button" role="tab" id="segA" data-session="A" aria-selected="true" aria-controls="exerciseList" tabindex="0">
               <span class="seg-title">Séance A</span>
-              <span class="seg-sub">6 exercices</span>
+              <span class="seg-sub">10 exercices</span>
             </button>
             <button class="seg-btn" type="button" role="tab" id="segB" data-session="B" aria-selected="false" aria-controls="exerciseList" tabindex="-1">
               <span class="seg-title">Séance B</span>
-              <span class="seg-sub">6 exercices</span>
+              <span class="seg-sub">10 exercices</span>
             </button>
           </div>
           <p class="seg-note">3 séances par semaine, en alternant A et B · repos 60–90 s</p>
@@ -77,7 +77,7 @@
 
         <div class="list-head">
           <h2 id="listTitle">Séance A</h2>
-          <span class="list-count" id="listCount">6 exercices · 20 séries</span>
+          <span class="list-count" id="listCount">10 exercices · 32 séries</span>
         </div>
         <div class="exercise-list" id="exerciseList" role="tabpanel" aria-labelledby="segA"></div>
         <p class="credit">Illustrations animées adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
@@ -133,7 +133,7 @@
         <button type="button" class="danger-link" id="clearDataBtn">
           <svg aria-hidden="true"><use href="#i-trash"/></svg> Effacer mes données
         </button>
-        <p class="credit">Soma v17 · Tes données restent uniquement sur cet appareil. Illustrations adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
+        <p class="credit">Soma v19 · Tes données restent uniquement sur cet appareil. Illustrations adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
       </section>
     </main>
 
@@ -204,6 +204,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

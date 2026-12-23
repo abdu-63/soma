@@ -2,14 +2,14 @@
 'use strict';
 
 // Incrémenter CACHE_NAME à chaque modification de index.html, styles.css, app.js ou des illustrations.
-const CACHE_NAME = 'soma-shell-v7';
+const CACHE_NAME = 'soma-shell-v11';
 // Préfixes des caches à purger à l’activation (dont l’ancien nom « fullbody »).
 const CACHE_PREFIXES = ['fullbody-', 'soma-'];
 
 const PRECACHE_FILES = [
   'index.html',
-  'styles.css?v=11',
-  'app.js?v=17',
+  'styles.css?v=13',
+  'app.js?v=19',
   'manifest.webmanifest',
   'favicon.ico',
   'favicon.svg',
@@ -21,7 +21,7 @@ const PRECACHE_FILES = [
   'assets/tractions-pronation.webp',
   'assets/dips.webp',
   'assets/curl.webp',
-  'assets/squat-bulgare.webp',
+  'assets/squat.webp',
   'assets/gainage.webp',
   'assets/pompes-diamant.webp',
   'assets/rowing-haltere.webp',
@@ -29,6 +29,14 @@ const PRECACHE_FILES = [
   'assets/triceps.webp',
   'assets/crunch.webp',
   'assets/releves-jambes.webp',
+  'assets/pompes-declinees.webp',
+  'assets/crunch-lateral.webp',
+  'assets/superman.webp',
+  'assets/elevations-mollets.webp',
+  'assets/rotation-russe.webp',
+  'assets/oiseau-haltere.webp',
+  'assets/souleve-terre-roumain.webp',
+  'assets/curl-marteau.webp',
 ];
 
 function scopeUrl(path) {

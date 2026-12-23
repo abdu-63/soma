@@ -15,73 +15,113 @@
   const PROGRAM = {
     A: {
       title: 'Séance A',
-      estimate: 30,
+      estimate: 45,
       exercises: [
         {
-          id: 'pompes', name: 'Pompes', muscles: 'Pecs · triceps · épaules', sets: 4, reps: '8-15', rest: 90,
+          id: 'pompes', name: 'Pompes', muscles: 'Pectoraux (faisceau moyen) · triceps · deltoïde antérieur', sets: 4, reps: '8-15', rest: 90,
           tip: 'Corps gainé, coudes à 45°, poitrine proche du sol. Pieds surélevés quand c’est facile.',
           img: 'assets/pompes.webp', alt: 'Pompes au poids du corps, vue de profil',
         },
         {
-          id: 'tractions-pronation', name: 'Tractions (pronation)', muscles: 'Dos · biceps', sets: 4, reps: 'max', rest: 90,
+          id: 'tractions-pronation', name: 'Tractions (pronation)', muscles: 'Grand dorsal · grand rond · biceps', sets: 4, reps: 'max', rest: 90,
           tip: 'Sur l’escalier. Tire les coudes vers les hanches.',
           img: 'assets/tractions-pronation.webp', alt: 'Tractions en pronation à la barre fixe, de dos',
         },
         {
-          id: 'dips', name: 'Dips entre deux chaises', muscles: 'Triceps · pecs', sets: 3, reps: '8-12', rest: 90,
+          id: 'dips', name: 'Dips entre deux chaises', muscles: 'Triceps (chef latéral) · pectoraux (faisceau inférieur)', sets: 3, reps: '8-12', rest: 90,
           tip: 'Coudes vers l’arrière, descends jusqu’à 90°.',
           img: 'assets/dips.webp', alt: 'Dips entre deux bancs, de dos',
         },
         {
-          id: 'curl', name: 'Curl biceps haltère', muscles: 'Biceps', sets: 3, reps: '10-15', rest: 60,
+          id: 'curl', name: 'Curl biceps haltère', muscles: 'Biceps (chefs long et court) · brachial', sets: 3, reps: '10-15', rest: 60,
           tip: 'Coudes fixes, descente en 3 s.',
           img: 'assets/curl.webp', alt: 'Curl biceps avec un haltère, vue de face',
         },
         {
-          id: 'squat-bulgare', name: 'Squat bulgare', muscles: 'Jambes · fessiers', sets: 3, reps: '10 par jambe', rest: 60,
-          tip: 'Pied arrière surélevé, au poids du corps (ou haltère en main).',
-          img: 'assets/squat-bulgare.webp', alt: 'Squat bulgare avec haltères, pied arrière sur un banc',
+          id: 'squat', name: 'Squat', muscles: 'Quadriceps · grand fessier · adducteurs', sets: 3, reps: '12-15', rest: 60,
+          tip: 'Pieds largeur d’épaules, pointe légèrement ouverte, buste droit. Descends comme pour t’asseoir, cuisses au moins parallèles au sol, puis remonte en poussant dans les talons.',
+          img: 'assets/squat.webp', alt: 'Squat au poids du corps, bras tendus devant, vue de trois quarts',
         },
         {
-          id: 'gainage', name: 'Gainage', muscles: 'Abdos', sets: 3, reps: '40 s', rest: 60,
+          id: 'gainage', name: 'Gainage', muscles: 'Transverse · grands droits · lombaires', sets: 3, reps: '40 s', rest: 60,
           tip: 'Dos plat, ventre serré, ne creuse pas les reins.',
           img: 'assets/gainage.webp', alt: 'Gainage sur les avant-bras, corps aligné',
+        },
+        {
+          id: 'pompes-declinees', name: 'Pompes déclinées', muscles: 'Pectoraux (faisceau supérieur) · deltoïde antérieur · triceps', sets: 3, reps: '8-12', rest: 90,
+          tip: 'Pieds sur une chaise, mains au sol largeur d’épaules, corps gainé. Descends lentement, poitrine entre les mains.',
+          img: 'assets/pompes-declinees.webp', alt: 'Pompes déclinées pieds surélevés sur une chaise, vue de profil',
+        },
+        {
+          id: 'crunch-lateral', name: 'Crunch latéral au sol', muscles: 'Obliques · carré des lombaires · transverse', sets: 3, reps: '10-15 par côté', rest: 45,
+          tip: 'Allongé sur le côté, main derrière la tête, décolle le buste et le bassin en rapprochant les côtes de la hanche. Fais 10 à 15 répétitions d’un côté, puis de l’autre.',
+          img: 'assets/crunch-lateral.webp', alt: 'Crunch latéral allongé sur le côté, buste et bassin relevés',
+        },
+        {
+          id: 'superman', name: 'Superman', muscles: 'Lombaires · grand fessier · trapèzes inférieurs', sets: 3, reps: '10-15', rest: 45,
+          tip: 'Allongé sur le ventre, bras et jambes tendus. Décolle les membres en serrant les fessiers, redescends lentement sans cambrer.',
+          img: 'assets/superman.webp', alt: 'Superman allongé sur le ventre, bras et jambes relevés',
+        },
+        {
+          id: 'mollets', name: 'Élévations mollets unilatérales', muscles: 'Mollets (gastrocnémien · soléaire)', sets: 3, reps: '12-15 par jambe', rest: 45,
+          tip: 'Debout, haltère dans une main, appui léger de l’autre. Monte sur la pointe du pied le plus haut possible, redescends lentement en 3 s. Change de jambe.',
+          img: 'assets/elevations-mollets.webp', alt: 'Élévations de mollets sur une jambe avec haltère, de dos',
         },
       ],
     },
     B: {
       title: 'Séance B',
-      estimate: 30,
+      estimate: 45,
       exercises: [
         {
-          id: 'pompes-diamant', name: 'Pompes diamant ou archer', muscles: 'Pecs · triceps', sets: 4, reps: '6-12', rest: 90,
+          id: 'pompes-diamant', name: 'Pompes diamant ou archer', muscles: 'Triceps (chefs médial et latéral) · pectoraux (faisceau moyen)', sets: 4, reps: '6-12', rest: 90,
           tip: 'Mains rapprochées (diamant) ou une main écartée (archer).',
           img: 'assets/pompes-diamant.webp', alt: 'Pompes diamant, mains rapprochées sous la poitrine',
         },
         {
-          id: 'rowing-haltere', name: 'Rowing haltère un bras', muscles: 'Dos · biceps', sets: 4, reps: '10-15 par bras', rest: 60,
+          id: 'rowing-haltere', name: 'Rowing haltère un bras', muscles: 'Grand dorsal · rhomboïdes · trapèze moyen · biceps', sets: 4, reps: '10-15 par bras', rest: 60,
           tip: 'Une main en appui sur une chaise, dos plat, tire le coude vers la hanche.',
           img: 'assets/rowing-haltere.webp', alt: 'Rowing haltère un bras, buste penché en appui sur un banc',
         },
         {
-          id: 'elevations-laterales', name: 'Élévations latérales haltère', muscles: 'Épaules', sets: 3, reps: '12-15 par bras', rest: 60,
+          id: 'elevations-laterales', name: 'Élévations latérales haltère', muscles: 'Deltoïde latéral (faisceau moyen)', sets: 3, reps: '12-15 par bras', rest: 60,
           tip: 'Bras presque tendu, monte l’haltère jusqu’à l’horizontale, redescends lentement.',
           img: 'assets/elevations-laterales.webp', alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
         },
         {
-          id: 'triceps', name: 'Extension triceps haltère', muscles: 'Triceps', sets: 3, reps: '10-15', rest: 60,
+          id: 'triceps', name: 'Extension triceps haltère', muscles: 'Triceps (chef long)', sets: 3, reps: '10-15', rest: 60,
           tip: 'Haltère au-dessus de la tête, coudes serrés.',
           img: 'assets/triceps.webp', alt: 'Extension triceps au-dessus de la tête avec un haltère, de dos',
         },
         {
-          id: 'crunch', name: 'Crunch au sol', muscles: 'Abdos · obliques', sets: 3, reps: '12-20', rest: 60,
+          id: 'crunch', name: 'Crunch au sol', muscles: 'Grands droits (abdos hauts) · obliques', sets: 3, reps: '12-20', rest: 60,
           tip: 'Bas du dos plaqué au sol, décolle les omoplates en soufflant, redescends lentement.',
           img: 'assets/crunch.webp', alt: 'Crunch au sol, mains derrière la tête, buste relevé',
         },
         {
-          id: 'releves-jambes', name: 'Relevés de jambes', muscles: 'Abdos', sets: 3, reps: '10-15', rest: 60,
+          id: 'releves-jambes', name: 'Relevés de jambes', muscles: 'Grands droits (abdos bas) · transverse · fléchisseurs de hanches', sets: 3, reps: '10-15', rest: 60,
           tip: 'Bas du dos plaqué au sol, mouvement lent.',
           img: 'assets/releves-jambes.webp', alt: 'Relevés de jambes allongé sur un banc',
+        },
+        {
+          id: 'rotation-russe', name: 'Rotation russe au sol', muscles: 'Obliques · grands droits', sets: 3, reps: '12-16', rest: 45,
+          tip: 'Assis, genoux fléchis, buste incliné en arrière, poids ou haltère tenu à deux mains. Tourne le buste de chaque côté, sans arrondir le dos.',
+          img: 'assets/rotation-russe.webp', alt: 'Rotation russe assis au sol, poids tenu à deux mains, buste incliné',
+        },
+        {
+          id: 'oiseau-haltere', name: 'Oiseau haltère un bras', muscles: 'Deltoïde postérieur · trapèze moyen · rhomboïdes', sets: 3, reps: '12-15 par bras', rest: 45,
+          tip: 'Buste penché, une main en appui sur une chaise, dos plat. Bras presque tendu, monte l’haltère sur le côté puis redescends lentement.',
+          img: 'assets/oiseau-haltere.webp', alt: 'Oiseau haltère un bras, buste penché en appui sur une chaise',
+        },
+        {
+          id: 'souleve-terre-roumain', name: 'Soulevé de terre roumain haltère', muscles: 'Ischio-jambiers · grand fessier · lombaires', sets: 3, reps: '10-15', rest: 60,
+          tip: 'Haltère dans chaque main ou un seul tenu à deux mains, jambes presque tendues. Pousse le bassin vers l’arrière, dos plat, descends jusqu’aux tibias.',
+          img: 'assets/souleve-terre-roumain.webp', alt: 'Soulevé de terre jambes tendues avec haltères, buste penché',
+        },
+        {
+          id: 'curl-marteau', name: 'Curl marteau haltère', muscles: 'Brachial · brachioradialis · biceps', sets: 3, reps: '10-15 par bras', rest: 60,
+          tip: 'Prise neutre, pouce vers le haut, coudes fixes. Monte l’haltère sans tourner le poignet, redescends en 3 s.',
+          img: 'assets/curl-marteau.webp', alt: 'Curl marteau avec un haltère, prise marteau vue de face',
         },
       ],
     },
@@ -163,7 +203,8 @@
 
   function targetHint(ex) {
     if (ex.reps === 'max') return 'Objectif : maximum de répétitions';
-    if (ex.reps.includes('par jambe')) return `Objectif : ${ex.reps.split(' ')[0]} répétitions par jambe`;
+    const per = /^(.+?) par (bras|jambe|côté)$/.exec(ex.reps);
+    if (per) return `Objectif : ${per[1].replace('-', ' à ')} répétitions par ${per[2]}`;
     if (/^\d+ s$/.test(ex.reps)) return `Objectif : ${ex.reps.replace(' s', ' secondes')}`;
     return `Objectif : ${ex.reps.replace('-', ' à ')} répétitions`;
   }
@@ -208,12 +249,15 @@
     if (!raw || typeof raw !== 'object') return null;
     if (raw.session !== 'A' && raw.session !== 'B') return null;
     const prog = PROGRAM[raw.session];
-    if (!Array.isArray(raw.done) || raw.done.length !== prog.exercises.length) return null;
-    for (let i = 0; i < prog.exercises.length; i++) {
+    // Les exercices ajoutés en fin de séance ne doivent pas invalider une séance déjà commencée.
+    if (!Array.isArray(raw.done) || raw.done.length < 1 || raw.done.length > prog.exercises.length) return null;
+    for (let i = 0; i < raw.done.length; i++) {
       const arr = raw.done[i];
       if (!Array.isArray(arr) || arr.length !== prog.exercises[i].sets) return null;
     }
-    const done = raw.done.map((arr) => arr.map(Boolean));
+    const done = prog.exercises.map((ex, i) => (
+      i < raw.done.length ? raw.done[i].map(Boolean) : Array(ex.sets).fill(false)
+    ));
     const skipped = prog.exercises.map((_, i) => Boolean(raw.skipped && raw.skipped[i]));
     let ci = Number.isInteger(raw.currentIndex) ? raw.currentIndex : 0;
     if (ci < 0 || ci >= prog.exercises.length) ci = 0;
@@ -2249,11 +2293,20 @@
      Démarrage
      ══════════════════════════════════════════════════════════ */
 
+  function syncSegMeta() {
+    el.segBtns.forEach((btn) => {
+      const sub = $('.seg-sub', btn);
+      const prog = PROGRAM[btn.dataset.session];
+      if (sub && prog) sub.textContent = `${prog.exercises.length} exercices`;
+    });
+  }
+
   function init() {
     setupLayers();
     buildSegmentedControlRefs();
     bindEvents();
     applyTheme(state.theme, false);
+    syncSegMeta();
 
     currentTab = 'sessions';
     setHeader('sessions', false);
