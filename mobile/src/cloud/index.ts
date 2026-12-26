@@ -52,6 +52,7 @@ export {
   type SyncCloudClient,
   type SyncExerciseInsert,
   type SyncExerciseUpdate,
+  type SyncMutationResult,
   type SyncProgramInsert,
   type SyncProgramUpdate,
   type SyncSessionInsert,

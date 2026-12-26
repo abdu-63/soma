@@ -13,25 +13,17 @@ import type {
   CloudUserSettingsRow,
   CloudWorkoutLogRow,
   SyncCloudClient,
-  SyncExerciseInsert,
-  SyncExerciseUpdate,
-  SyncProgramInsert,
-  SyncProgramUpdate,
-  SyncSessionInsert,
-  SyncSessionUpdate,
-  SyncUserSettingsRow,
-  SyncWorkoutLogInsert,
-  SyncWorkoutLogUpdate,
+  SyncMutationResult,
 } from './syncTypes';
 
 const PROGRAM_AGGREGATE_SELECT =
-  'id, client_key, name, position, created_at, updated_at, deleted_at, ' +
-  'program_sessions(id, client_key, name, position, updated_at, deleted_at, ' +
-  'program_exercises(id, client_key, exercise_id, sets, reps, rest, position, deleted_at))';
+  'id, client_key, name, position, revision, created_at, updated_at, deleted_at, ' +
+  'program_sessions(id, client_key, name, position, revision, updated_at, deleted_at, ' +
+  'program_exercises(id, client_key, exercise_id, sets, reps, rest, position, revision, updated_at, deleted_at))';
 
 const WORKOUT_LOG_SELECT =
   'id, client_key, program_id, program_name, session, session_name, started_at, finished_at, ' +
-  'duration_sec, sets_done, sets_total, exercises_done, exercises_total, skipped, updated_at, deleted_at';
+  'duration_sec, sets_done, sets_total, exercises_done, exercises_total, skipped, revision, updated_at, deleted_at';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -84,9 +76,12 @@ function parseExercise(row: unknown): CloudProgramExerciseRow | null {
   const reps = asString(row.reps);
   const rest = asInteger(row.rest);
   const position = asInteger(row.position);
+  const revision = asInteger(row.revision);
+  const updatedAt = asString(row.updated_at);
   const deletedAt = asNullableString(row.deleted_at);
   if (!id || clientKey === undefined || !exerciseId || sets === null || reps === null) return null;
-  if (rest === null || position === null || deletedAt === undefined) return null;
+  if (rest === null || position === null || revision === null || !updatedAt) return null;
+  if (deletedAt === undefined) return null;
   return {
     id,
     client_key: clientKey,
@@ -95,6 +90,8 @@ function parseExercise(row: unknown): CloudProgramExerciseRow | null {
     reps,
     rest,
     position,
+    revision,
+    updated_at: updatedAt,
     deleted_at: deletedAt,
   };
 }
@@ -105,15 +102,18 @@ function parseSessionRecord(row: unknown): CloudProgramSessionRecord | null {
   const clientKey = asNullableString(row.client_key);
   const name = asString(row.name);
   const position = asInteger(row.position);
+  const revision = asInteger(row.revision);
   const updatedAt = asString(row.updated_at);
   const deletedAt = asNullableString(row.deleted_at);
-  if (!id || clientKey === undefined || !name || position === null || !updatedAt) return null;
-  if (deletedAt === undefined) return null;
+  if (!id || clientKey === undefined || !name || position === null || revision === null)
+    return null;
+  if (!updatedAt || deletedAt === undefined) return null;
   return {
     id,
     client_key: clientKey,
     name,
     position,
+    revision,
     updated_at: updatedAt,
     deleted_at: deletedAt,
   };
@@ -134,10 +134,12 @@ function parseProgramAggregate(row: unknown): CloudProgramAggregateRow | null {
   const clientKey = asNullableString(row.client_key);
   const name = asString(row.name);
   const position = asInteger(row.position);
+  const revision = asInteger(row.revision);
   const createdAt = asString(row.created_at);
   const updatedAt = asString(row.updated_at);
   const deletedAt = asNullableString(row.deleted_at);
-  if (!id || clientKey === undefined || !name || position === null) return null;
+  if (!id || clientKey === undefined || !name || position === null || revision === null)
+    return null;
   if (!createdAt || !updatedAt || deletedAt === undefined) return null;
   const rawSessions = row.program_sessions;
   const sessions = Array.isArray(rawSessions)
@@ -148,6 +150,7 @@ function parseProgramAggregate(row: unknown): CloudProgramAggregateRow | null {
     client_key: clientKey,
     name,
     position,
+    revision,
     created_at: createdAt,
     updated_at: updatedAt,
     deleted_at: deletedAt,
@@ -165,6 +168,7 @@ function parseWorkoutLog(row: unknown): CloudWorkoutLogRow | null {
   const sessionName = asString(row.session_name);
   const startedAt = asString(row.started_at);
   const finishedAt = asString(row.finished_at);
+  const revision = asInteger(row.revision);
   const updatedAt = asString(row.updated_at);
   const deletedAt = asNullableString(row.deleted_at);
   const durationSec = asInteger(row.duration_sec);
@@ -182,6 +186,7 @@ function parseWorkoutLog(row: unknown): CloudWorkoutLogRow | null {
     !sessionName ||
     !startedAt ||
     !finishedAt ||
+    revision === null ||
     !updatedAt ||
     deletedAt === undefined ||
     durationSec === null ||
@@ -208,12 +213,36 @@ function parseWorkoutLog(row: unknown): CloudWorkoutLogRow | null {
     exercises_done: exercisesDone,
     exercises_total: exercisesTotal,
     skipped,
+    revision,
     updated_at: updatedAt,
     deleted_at: deletedAt,
   };
 }
 
-/** Adapte le client Supabase authentifié au contrat de synchronisation P1.4a. */
+function parseEntityRef(row: unknown): CloudEntityRef | null {
+  if (!isRecord(row)) return null;
+  const id = asString(row.id);
+  const deletedAt = asNullableString(row.deleted_at);
+  const revision = asInteger(row.revision);
+  const updatedAt = asString(row.updated_at);
+  if (!id || deletedAt === undefined || revision === null || !updatedAt) return null;
+  return { id, deleted_at: deletedAt, revision, updated_at: updatedAt };
+}
+
+const NOT_UPDATED: SyncMutationResult = { updated: false, revision: null, updated_at: null };
+
+function parseMutationResult(data: unknown): SyncMutationResult {
+  if (!isRecord(data)) return NOT_UPDATED;
+  const id = asString(data.id) ?? asString(data.user_id);
+  if (!id) return NOT_UPDATED;
+  return {
+    updated: true,
+    revision: asInteger(data.revision),
+    updated_at: asString(data.updated_at),
+  };
+}
+
+/** Adapte le client Supabase authentifié au contrat de synchronisation P1.4a/P1.4b. */
 export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCloudClient {
   const run = async <T>(
     operation: () => PromiseLike<{ data: unknown; error: unknown }>,
@@ -229,14 +258,26 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
     }
   };
 
-  const runVoid = (operation: () => PromiseLike<{ error: unknown }>): Promise<CloudResult> =>
-    run(
-      async () => {
-        const result = await operation();
-        return { data: null, error: result.error };
-      },
-      () => null
-    );
+  /**
+   * Écriture conditionnelle (CAS) : un conflit d'unicité (`23505`, ex. ligne
+   * déjà existante pour `user_settings`) ou 0 ligne affectée se traduit par
+   * `updated: false` (conflit de révision à arbitrer), pas par une erreur.
+   */
+  const runMutation = async (
+    operation: () => PromiseLike<{ data: unknown; error: unknown }>
+  ): Promise<CloudResult<SyncMutationResult>> => {
+    try {
+      const { data, error } = await operation();
+      const normalized = normalizeCloudError(error);
+      if (normalized) {
+        if (normalized.code === '23505') return { data: NOT_UPDATED, error: null };
+        return { data: null, error: normalized };
+      }
+      return { data: parseMutationResult(data), error: null };
+    } catch (error) {
+      return { data: null, error: normalizeCloudError(error) ?? { message: 'Erreur réseau' } };
+    }
+  };
 
   const notConfigured = (): CloudErrorLike => ({ message: 'Client Supabase absent' });
 
@@ -257,19 +298,13 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       () =>
         supabaseClient
           .from(table)
-          .select('id, deleted_at')
+          .select('id, deleted_at, revision, updated_at')
           .eq('user_id', userId)
           .eq('client_key', clientKey)
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
-      (data) => {
-        if (!isRecord(data)) return null;
-        const id = asString(data.id);
-        const deletedAt = asNullableString(data.deleted_at);
-        if (!id || deletedAt === undefined) return null;
-        return { id, deleted_at: deletedAt };
-      }
+      parseEntityRef
     );
   };
 
@@ -343,9 +378,24 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       );
     },
 
-    pushUserSettings(row: SyncUserSettingsRow) {
-      return runVoid(() =>
-        supabaseClient.from('user_settings').upsert(row, { onConflict: 'user_id' })
+    pushUserSettings(row, expectedRevision) {
+      if (expectedRevision === null) {
+        return runMutation(() =>
+          supabaseClient
+            .from('user_settings')
+            .insert(row)
+            .select('user_id, revision, updated_at')
+            .single()
+        );
+      }
+      return runMutation(() =>
+        supabaseClient
+          .from('user_settings')
+          .update({ theme: row.theme, sound: row.sound, deleted_at: null })
+          .eq('user_id', row.user_id)
+          .eq('revision', expectedRevision)
+          .select('user_id, revision, updated_at')
+          .maybeSingle()
       );
     },
 
@@ -353,7 +403,23 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       return findEntityByClientKey('programs', userId, clientKey);
     },
 
-    insertProgram(row: SyncProgramInsert) {
+    getProgramAggregateByClientKey(userId, clientKey) {
+      if (!userId || !clientKey) return Promise.resolve({ data: null, error: notConfigured() });
+      return run(
+        () =>
+          supabaseClient
+            .from('programs')
+            .select(PROGRAM_AGGREGATE_SELECT)
+            .eq('user_id', userId)
+            .eq('client_key', clientKey)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        parseProgramAggregate
+      );
+    },
+
+    insertProgram(row) {
       return run(
         () => supabaseClient.from('programs').insert(row).select('id').single(),
         (data) => {
@@ -364,8 +430,16 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       );
     },
 
-    updateProgram(id, patch: SyncProgramUpdate) {
-      return runVoid(() => supabaseClient.from('programs').update(patch).eq('id', id));
+    updateProgram(id, patch, expectedRevision) {
+      return runMutation(() =>
+        supabaseClient
+          .from('programs')
+          .update(patch)
+          .eq('id', id)
+          .eq('revision', expectedRevision)
+          .select('id, revision, updated_at')
+          .maybeSingle()
+      );
     },
 
     listProgramSessions(programId) {
@@ -373,14 +447,14 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
         () =>
           supabaseClient
             .from('program_sessions')
-            .select('id, client_key, name, position, updated_at, deleted_at')
+            .select('id, client_key, name, position, revision, updated_at, deleted_at')
             .eq('program_id', programId),
         (data) =>
           Array.isArray(data) ? data.map(parseSessionRecord).filter((item) => item !== null) : []
       );
     },
 
-    insertProgramSession(row: SyncSessionInsert) {
+    insertProgramSession(row) {
       return run(
         () => supabaseClient.from('program_sessions').insert(row).select('id').single(),
         (data) => {
@@ -391,8 +465,16 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       );
     },
 
-    updateProgramSession(id, patch: SyncSessionUpdate) {
-      return runVoid(() => supabaseClient.from('program_sessions').update(patch).eq('id', id));
+    updateProgramSession(id, patch, expectedRevision) {
+      return runMutation(() =>
+        supabaseClient
+          .from('program_sessions')
+          .update(patch)
+          .eq('id', id)
+          .eq('revision', expectedRevision)
+          .select('id, revision, updated_at')
+          .maybeSingle()
+      );
     },
 
     listProgramExercises(sessionId) {
@@ -400,14 +482,16 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
         () =>
           supabaseClient
             .from('program_exercises')
-            .select('id, client_key, exercise_id, sets, reps, rest, position, deleted_at')
+            .select(
+              'id, client_key, exercise_id, sets, reps, rest, position, revision, updated_at, deleted_at'
+            )
             .eq('session_id', sessionId),
         (data) =>
           Array.isArray(data) ? data.map(parseExercise).filter((item) => item !== null) : []
       );
     },
 
-    insertProgramExercise(row: SyncExerciseInsert) {
+    insertProgramExercise(row) {
       return run(
         () => supabaseClient.from('program_exercises').insert(row).select('id').single(),
         (data) => {
@@ -418,15 +502,39 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       );
     },
 
-    updateProgramExercise(id, patch: SyncExerciseUpdate) {
-      return runVoid(() => supabaseClient.from('program_exercises').update(patch).eq('id', id));
+    updateProgramExercise(id, patch, expectedRevision) {
+      return runMutation(() =>
+        supabaseClient
+          .from('program_exercises')
+          .update(patch)
+          .eq('id', id)
+          .eq('revision', expectedRevision)
+          .select('id, revision, updated_at')
+          .maybeSingle()
+      );
     },
 
     findWorkoutLogByClientKey(userId, clientKey) {
       return findEntityByClientKey('workout_logs', userId, clientKey);
     },
 
-    insertWorkoutLog(row: SyncWorkoutLogInsert) {
+    getWorkoutLogByClientKey(userId, clientKey) {
+      if (!userId || !clientKey) return Promise.resolve({ data: null, error: notConfigured() });
+      return run(
+        () =>
+          supabaseClient
+            .from('workout_logs')
+            .select(WORKOUT_LOG_SELECT)
+            .eq('user_id', userId)
+            .eq('client_key', clientKey)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        parseWorkoutLog
+      );
+    },
+
+    insertWorkoutLog(row) {
       return run(
         () => supabaseClient.from('workout_logs').insert(row).select('id').single(),
         (data) => {
@@ -437,8 +545,26 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       );
     },
 
-    updateWorkoutLog(id, patch: SyncWorkoutLogUpdate) {
-      return runVoid(() => supabaseClient.from('workout_logs').update(patch).eq('id', id));
+    updateWorkoutLog(id, patch, expectedRevision) {
+      return runMutation(() =>
+        supabaseClient
+          .from('workout_logs')
+          .update(patch)
+          .eq('id', id)
+          .eq('revision', expectedRevision)
+          .select('id, revision, updated_at')
+          .maybeSingle()
+      );
+    },
+
+    purgeTombstones(retentionDays) {
+      return run(
+        () => supabaseClient.rpc('soma_purge_tombstones', { p_retention_days: retentionDays }),
+        (data) => {
+          const deleted = asInteger(data);
+          return deleted === null ? null : { deleted };
+        }
+      );
     },
   };
 }

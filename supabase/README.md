@@ -1,9 +1,19 @@
-# Supabase — Soma (lots P1.1 à P1.4a)
+# Supabase — Soma (lots P1.1 à P1.4b)
 
 Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
 
+> **État au 26/12/2026 — migrations 0001 à 0005 APPLIQUÉES** : la migration
+> P1.4b `20261226000005_p1_4b_conflicts.sql` (RPC
+> `soma_purge_tombstones(p_retention_days integer default 30)`) est appliquée
+> sur le projet Soma `oxxdlmnhbnbvdblyafxx`. Les correctifs de revue P1.4b
+> (créations concurrentes à ids déterministes, plafonnement des quotas,
+> programme vide, marqueur « déjà synchronisé ») sont **purement mobiles** :
+> aucune migration 0006 n'est nécessaire. `tests/p1_4b_checks.sql` (lecture
+> seule) reste à rejouer / consulter après application. Le mobile P1.4b tolère
+> toujours l'absence de la RPC (ignorée si `42883`/`PGRST202`).
+>
 > **État au 26/12/2026 — migrations 0001 à 0004 APPLIQUÉES et vérifiées** :
 > sur le projet Soma `oxxdlmnhbnbvdblyafxx`, `20261226000001`
 > (`account_link_and_delete`), `20261226000002` (`client_key_trim`),
@@ -53,9 +63,11 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | `migrations/20261226000002_p1_3_client_key_trim.sql` | Correctif P1.3 : normalisation `btrim(client_key)`, index uniques sur `(user_id, btrim(client_key))`, redéfinition de `delete_own_account()` avec purge P4/P5 explicite. Appliquée. |
 | `migrations/20261226000003_p1_4a_sync_support.sql` | Migration P1.4a, idempotente et transactionnelle : `client_key` sur `program_sessions`/`program_exercises` + index uniques partiels par parent, rattrapage `client_key` NULL (`programs`, `workout_logs`), triggers de propagation `updated_at` enfants → parent, RPC `soma_sync_server_time()`. **Appliquée.** |
 | `migrations/20261226000004_p1_4a_fixes.sql` | Correctifs post-revue P1.4a : défaut `user_settings.theme = 'dark'` + `handle_new_user()` + rattrapage des lignes `auto/true/revision 1` ; `set_updated_at()` et triggers de propagation en `clock_timestamp()` avec garde `is distinct from` (aucun UPDATE parent inutile). **Appliquée et vérifiée.** |
+| `migrations/20261226000005_p1_4b_conflicts.sql` | Migration P1.4b, idempotente et transactionnelle : RPC `soma_purge_tombstones(p_retention_days integer default 30)` (`security definer`, `search_path = ''`, par utilisateur, suppression physique des tombstones plus vieux que la rétention, défaut 30 jours, bornes 1–3650). **Appliquée.** |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
 | `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
 | `tests/p1_4a_checks.sql` | Contrôles **en lecture seule** P1.4a (0003 + 0004) : colonnes/contraintes `client_key` des enfants, index uniques partiels par parent, absence de `client_key` NULL sur `programs`/`workout_logs`, triggers de propagation, privilèges de `soma_sync_server_time()`, corps `clock_timestamp()` / `is distinct from`, défaut `theme='dark'`, et scénario comportemental commenté (INSERT/UPDATE enfant sous RLS → parent + RPC timestamptz). |
+| `tests/p1_4b_checks.sql` | Contrôles **en lecture seule** P1.4b (0005) : signature/retour, `security definer` + `search_path` vide + corps de purge, privilèges `anon`/`authenticated`/`service_role`, index de purge/unicité et triggers de révision attendus, scénario comportemental commenté. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -403,23 +415,162 @@ appartient au même propriétaire que son parent).
   type), erreur détaillée en français. La section P1.3 « Tes données locales »
   et la suppression de compte restent intactes.
 
-### Limites P1.4a (laissées à P1.4b)
+### P1.4b — conflits concurrents, tombstones, purge et collisions
 
-- Résolution fine des conflits concurrents deux appareils : le dirty local
-  gagne côté pull, et un push dirty écrase l'agrégat serveur (pas encore de
-  mise à jour conditionnelle par `revision`/`updated_at` de base).
-- Un changement distant d'un programme pendant que sa séance est active est
-  différé (`deferredProgramKeys`, curseur clampé) puis appliqué à la fin de la
-  séance ; un arbitrage plus fin (fusion partielle, résolution de conflit)
-  reste à P1.4b. Si l'appareil reste indéfiniment sur une séance active, le
-  curseur reste volontairement en arrière (re-lecture idempotente à chaque
-  pull).
-- Pas de purge des tombstones anciens ni de pagination explicite du pull
-  (volumes personnels attendus < limite PostgREST) ; les programmes distants
-  au-delà de la limite de 20 programmes actifs sont écartés au merge.
-- Les triggers de propagation ajoutent des UPDATE parents uniquement quand
-  l'enfant a réellement changé (garde `is distinct from` 0004, léger surcoût
-  voulu pour le curseur incrémental).
+Implémentation mobile livrée (`mobile/src/sync/**`, `mobile/src/cloud/syncClient.ts`,
+`syncTypes.ts`, carte Synchronisation de `AccountScreen.tsx`, faux serveur
+`test-utils/sync.ts`, tests `__tests__/sync/syncConflicts.test.ts` et
+`__tests__/sync/syncProgramReconcile.test.ts`) et migration serveur
+`20261226000005_p1_4b_conflicts.sql` **appliquée** (aucune migration 0006
+nécessaire pour les correctifs de revue P1.4b).
+
+#### Concurrence optimiste (CAS)
+
+- Chaque écriture passe par une méthode conditionnelle du client Supabase :
+  `update(...).eq('id', id).eq('revision', expectedRevision).select('id, revision, updated_at').maybeSingle()`
+  (et `eq('user_id', userId).eq('revision', ...)` pour `user_settings`). Le
+  résultat est `updated: false` quand 0 ligne est affectée ; un `23505`
+  (ligne `user_settings` déjà existante, ou collision d'index unique) est aussi
+  traité comme un conflit à arbitrer, jamais comme une erreur bloquante.
+- Le moteur mémorise dans `soma.sync.v1` (`bases`) la `revision` et
+  `updated_at` de base de chaque entité (réglages, logs, agrégat programme
+  avec `revision`/`updated_at`/nom/position des séances et empreinte des
+  exercices). Un push réessaie au plus **4 tentatives CAS** avant de bloquer
+  l'entité en validation/conflit visible (`Élément bloqué : …`, réessai
+  manuel « Synchroniser maintenant »).
+- **Politique déterministe par entité** (horodatage local = `updatedAt` de
+  l'opération d'outbox, horodatage serveur = `updated_at` de la ligne) :
+  - **Réglages / séance d'historique** : si la base n'existe pas (première
+    synchro/adoption), le local est autoritaire ; si la base existe et que le
+    serveur est inchangé (`revision` de base), le local est poussé ; si le
+    serveur a changé concurremment, la modification la plus récente gagne
+    (`updatedAt` local strictement > `updated_at` serveur), **en cas d'égalité
+    le serveur gagne**. Le gagnant est aplati dans l'état local et la base est
+    remise à jour ; chaque résolution incrémente `counters.conflicts` et
+    `lastCycle.conflicts` (aucun écrasement silencieux).
+  - **Agrégat programme** (programme + séances + exercices) : les champs et
+    enfants sont arbitrés finement via la base (nom/position du programme, du
+    nom/de la position des séances, empreinte des champs des exercices). Un
+    champ/enfant distant inchangé cède au local ; un enfant local **non
+    modifié** cède toujours à un enfant distant modifié (jamais d'écrasement
+    d'un enfant distant plus récent par un enfant local non modifié) ; un
+    champ modifié des deux côtés se tranche par horodatage (égalité =
+    serveur) ; une suppression locale d'un enfant connu de la base est
+    poussée en tombstone ; une séance/exercice distant inconnu de la base est
+    adopté localement (pas de perte d'une addition concurrente). Base absente
+    (première synchro, adoption P1.3) : le local est autoritaire.
+  - **Créations concurrentes à ids déterministes** (`session-2`, `ex-2`) :
+    même `client_key` + même nom (séance) ou même `exercise_id` (exercice) →
+    même entité créée des deux côtés (`conflicts += 1`, arbitrage par
+    horodatage, égalité = serveur). Même `client_key` avec des noms de séance
+    différents ou des `exercise_id` différents → deux entités distinctes
+    conservées : celle du serveur garde la clé, la locale est re-clée de façon
+    déterministe (`session-2~2`, `ex-2~2`, bornée à 64 caractères) et insérée,
+    conflit compté ; les noms de séance restent uniques via le suffixe.
+  - **Tombstone distant** (`deleted_at` non NULL) : gagne **toujours** sur une
+    édition locale, y compris si le serveur est édité concurremment, et même
+    si le tombstone a déjà été purgé (base ou marqueur `syncedPrograms`/
+    `syncedLogs` présent + ligne serveur absente = suppression distante
+    gagnante : le local, la base et l'opération sont retirés, conflit compté).
+    **Exception** : un programme dont la séance est active est différé
+    (`deferredProgramKeys`, curseur `lastPulledAt` non avancé). Cela vaut aussi
+    pour une **suppression locale** pendant la séance : le pull conserve la clé
+    différée tant que l'opération `program:<key>` est en outbox et que
+    `active.programId === key`, ce qui évite toute boucle de `followup`. Quand
+    `active` repasse à `null`, le moteur déclenche immédiatement un cycle qui
+    applique le tombstone/la mise à jour en attente, retire le programme local
+    et réconcilie la sélection.
+  - **Programme sans séance restante** : si tous les tombstones distants de
+    séances épuisent le programme local, le plan de réconciliation renvoie
+    `deleteProgram: true` (`conflicts >= 1`) et le moteur pousse un tombstone
+    programme puis retire le programme local (différé si la séance active est
+    concernée).
+  - **Non-résurrection** : une ligne supprimée (`deleted_at` ou purgée) n'est
+    jamais recréée par un outbox local portant le même `client_key` ; la
+    suppression distante gagne, l'opération et l'entité locale sont retirées
+    (pas de blocage : l'utilisateur doit créer une nouvelle entité avec une
+    nouvelle clé). Les marqueurs `bases.syncedPrograms` / `bases.syncedLogs`
+    sont posés au pull et au push réussi et survivent à l'effacement de la base
+    après push (même si le pull suivant échoue). Une suppression locale pousse
+    un tombstone uniquement si la ligne existe (idempotent sinon) et gagne
+    toujours sur une édition distante concurrente (retry CAS borné).
+
+#### Contraintes uniques, noms de séance et quotas
+
+- **Nom de séance unique par programme** (`lower(btrim(name))`) : les
+  sessions finales sont triées par `client_key` croissant ; la première garde
+  le nom, les collisions reçoivent un suffixe déterministe ` (2)`, ` (3)`…
+  (y compris au-delà de 999 : ` (1000)`, ` (1001)`…) en tronquant à 60
+  caractères, sans dépendre de l'horloge. Les renommages serveur sont ordonnés
+  pour éviter une collision transitoire d'index unique ; le local est aligné
+  sur le nom canonique. Conflit compté.
+- **`exercise_id` unique par séance** : deux lignes ajoutées concurremment
+  avec le même exercice du catalogue sont fusionnées en une seule ligne de
+  `client_key` canonique = min lexicographique des deux clés (ou la clé locale
+  pour une ligne héritée sans `client_key`), contenu tranché par la même règle
+  d'horodatage. Pas de doublon, convergence des deux appareils.
+- **`client_key`** : l'appariement se fait d'abord par `client_key`, puis par
+  nom/`exercise_id`/position uniquement pour les lignes héritées sans
+  `client_key` (P1.3). Une course d'insertion (`23505`) relance la
+  réconciliation (bornée par les 4 tentatives CAS).
+- **Quotas 10 séances / 15 exercices / 20 programmes** : la réconciliation
+  plafonne les séances d'un programme à 10 et les exercices d'une séance à 15
+  en privilégiant les lignes déjà présentes côté serveur ; les créations
+  locales en trop sont écartées avec `conflicts += 1` (pas de `23514`
+  bloquant). Un `23514` renvoyé par une course entre relecture et insertion
+  est traité comme `23505` (relance bornée de la réconciliation). Pour un
+  21e programme actif (limite 20), l'insertion renvoie une erreur de conflit
+  explicite (`SYNC_ERROR_MESSAGES.conflict`, entité bloquée visible).
+
+#### Tombstones, rétention et purge
+
+- **Rétention : 30 jours** (`TOMBSTONE_RETENTION_DAYS` côté mobile,
+  `p_retention_days default 30` côté RPC, bornes 1–3650).
+- **Serveur** : le moteur appelle `soma_purge_tombstones(30)` en fin de pull
+  (best-effort ; silencieusement ignorée si la RPC n'existe pas avant 0005 ou
+  en cas d'erreur passagère). La RPC supprime physiquement, pour
+  `auth.uid()` uniquement, les `program_exercises`, `program_sessions`,
+  `programs` (cascade) et `workout_logs` dont `deleted_at < now() - 30 j`.
+  Aucune tâche planifiée serveur n'est créée : la purge s'active à chaque
+  synchro d'un appareil connecté.
+- **Local** : après pull/push réussi, les entrées de snapshot/base/marqueurs
+  orphelines (absentes du modèle local et de l'outbox) sont purgées. Si
+  `lastPulledAt` est antérieur de plus de 30 jours à l'**heure serveur**
+  (`soma_sync_server_time`), le pull est **complet** (`since = null`, mode
+  *purge recovery*) : toute entité synchronisée absente du serveur est retirée
+  localement (non dirty comme dirty, cette dernière comptant un conflit et
+  vidant l'opération d'outbox). Si la RPC d'horodatage serveur est absente ou
+  en erreur, le mode *purge recovery* est **désactivé** (pull incrémental
+  `since = lastPulledAt`, aucune comparaison avec l'horloge cliente). Conséquence :
+  un appareil resté hors ligne plus de 30 jours fait un re-pull complet et ne
+  peut pas ressusciter une entité supprimée puis purgée.
+- **UI** : la carte Synchronisation affiche « N conflit(s) arbitré(s) lors de
+  la dernière synchronisation » dès que `lastCycle.conflicts > 0` (libellé
+  neutre, aucune annonce vocale supplémentaire ; le compteur disparaît après
+  un cycle sans conflit). `counters.conflicts` reste un cumul à vie persisté
+  (plusieurs arbitrages par cycle, retries CAS, purge recovery) destiné à
+  l'état/logs, pas à l'affichage ; une entité irrésolue reste affichée comme
+  « Élément bloqué : … » avec le bouton « Synchroniser maintenant ».
+
+#### Limites restantes (P1.4b)
+
+- La purge serveur n'est déclenchée que par un client connecté (pas de cron
+  pg_cron) ; un tombstone peut donc dépasser 30 jours tant qu'aucun appareil
+  ne synchronise.
+- L'arbitrage par horodatage compare l'horloge locale de mutation (outbox) à
+  `updated_at` serveur ; une horloge cliente très décalée peut faire gagner le
+  serveur (ou l'inverse) — choix documenté, l'égalité donne toujours le
+  serveur. Les enfants de programme sont en revanche protégés par la détection
+  « local non modifié » (empreintes de base), indépendante de l'horloge.
+- Le push d'un agrégat programme relit l'agrégat serveur avant d'appliquer
+  les écritures conditionnelles sur les révisions observées (la base sert à
+  détecter les changements concurrents et à arbitrer) ; les courses entre la
+  relecture et l'écriture sont détectées par le CAS (`updated: false`) et
+  relancées dans la limite de 4 tentatives.
+- Pas de pagination explicite du pull (volumes personnels attendus < limite
+  PostgREST) ; les programmes distants au-delà de la limite de 20 programmes
+  actifs sont écartés au merge. Les triggers de propagation ajoutent des
+  UPDATE parents uniquement quand l'enfant a réellement changé (garde 0004).
 
 ## État et ré-application
 
@@ -670,10 +821,20 @@ notify pgrst, 'reload schema';
   en lecture seule sur la base réelle (7/7 jeux `OK`) ; **reste** seulement à
   rejouer manuellement le scénario comportemental commenté (transaction
   annulée / base de test).
-- **P1.4b — Conflits et tombstones** : arbitrage `revision` + `updated_at`
-  (mise à jour conditionnelle ou RPC), propagation des `deleted_at`, purge des
-  tombstones anciens (index partiels déjà prévus), tests deux appareils,
-  aucune résurrection après suppression.
+- **P1.4b — Conflits et tombstones** : livré côté mobile (CAS
+  `revision`/`updated_at` par entité, fusion fine de l'agrégat programme,
+  tombstones distants prioritaires sans résurrection avec marqueurs
+  `syncedPrograms`/`syncedLogs`, purge serveur 30 jours via RPC + purge
+  locale/reprise complète conditionnée à l'horloge serveur, renommage suffixé
+  déterministe des séances, créations concurrentes à ids déterministes
+  `session-2`/`ex-2` fusionnées ou re-clées, fusion des `exercise_id`
+  concurrents, plafonnement des quotas 10/15 sans `23514` bloquant, tombstone
+  programme si plus aucune séance, déblocage des programmes différés sans
+  boucle de `followup`, affichage du nombre de conflits du dernier cycle, tests
+  deux appareils + tests purs `uniqueSessionName`/`reconcileProgramAggregate`).
+  Migration `20261226000005` **appliquée** ; aucun objet 0006 nécessaire :
+  reste à exécuter `tests/p1_4b_checks.sql` et rejouer le scénario commenté
+  (transaction annulée / base de test).
 - **P1.5 — Consentement, export et pages légales** : écran de consentement et
   insertion dans `consents`, export des données, politique de confidentialité
   HTML, durées de conservation par table, sous-traitants ; possibilité
@@ -697,10 +858,11 @@ notify pgrst, 'reload schema';
   par les UUID renvoyés à l'insertion. Les ids locaux de type `s<horodatage>`
   et `prog-…` restent hors UUID côté serveur (P1.4a devra s'appuyer sur
   `client_key` ou une table de correspondance pour la synchro continue).
-- **Index uniques partiels** : un `on conflict` PostgREST devra cibler
-  `(session_id, exercise_id) where deleted_at is null` (ou passer par une RPC
-  `security definer` / un upsert applicatif) ; une collision de nom de séance
-  entre deux appareils renverra 23505 et devra être traitée par P1.4b.
+- **Index uniques partiels** : un `on conflict` PostgREST ne peut pas cibler
+  un index partiel ; les collisions de nom de séance et d'`exercise_id` sont
+  désormais traitées côté moteur P1.4b (renommage suffixé ` (2)` et fusion en
+  clé canonique) et une course d'insertion `23505` relance la réconciliation
+  (CAS borné).
 - **Correctif `20261226000002`** (appliqué) : la normalisation `btrim(client_key)`
   puis la recréation des index uniques échouent proprement (transaction
   annulée) si des doublons de `client_key` après trim existaient déjà pour un
@@ -709,7 +871,19 @@ notify pgrst, 'reload schema';
 - **Conflits de nom de séance** : l'index unique partiel
   `(program_id, lower(btrim(name))) where deleted_at is null` est plus strict
   que la seule validation app (il s'applique aussi aux écritures concurrentes
-  hors app) ; à prendre en compte dans le mapping d'erreurs de synchro.
+  hors app) ; P1.4b le gère par renommage suffixé déterministe et retry CAS
+  borné (un échec `23505` après 4 tentatives bloque visiblement l'entité).
+- **Horloges clientes** : l'arbitrage des conflits compare l'horodatage local
+  de mutation (outbox) à `updated_at` serveur ; un décalage d'horloge important
+  peut changer le gagnant (l'égalité donne le serveur). Les enfants de
+  programme non modifiés localement sont protégés par les empreintes de base.
+- **Purge des tombstones** : la migration 0005 est appliquée mais la purge
+  n'est déclenchée que par au moins une synchro connectée (pas de cron
+  serveur). Un appareil hors ligne > 30 jours fait un pull complet (purge
+  recovery) et perd les entités supprimées puis purgées, y compris ses
+  éditions locales dirty associées (conflit compté) ; sans RPC d'horodatage
+  serveur (`soma_sync_server_time`), ce mode purge recovery est désactivé et
+  le pull reste incrémental (aucune décision sur l'horloge cliente).
 - **`workout_logs.exercises`** est un champ jsonb réservé sans schéma interne
   validé (simple vérification `jsonb_typeof = 'array'`).
 - **`duration_sec` entier** : un export legacy avec une durée fractionnaire

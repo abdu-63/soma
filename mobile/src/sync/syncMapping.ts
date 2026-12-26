@@ -22,6 +22,8 @@ import {
   type WorkoutLog,
 } from '@/domain';
 
+import type { SyncProgramBase } from './syncTypes';
+
 export const MAX_CLIENT_KEY_LENGTH = 64;
 
 export interface LocalSyncModel {
@@ -143,6 +145,62 @@ export function parseIsoDateMs(value: string | null | undefined): number | null 
   if (typeof value !== 'string' || value.trim() === '') return null;
   const ms = new Date(value).getTime();
   return Number.isFinite(ms) && ms >= 0 ? ms : null;
+}
+
+/** Empreinte des champs métier d'une ligne d'exercice (hors ids serveur). */
+export function fingerprintExerciseFields(
+  exerciseId: string,
+  sets: number,
+  reps: string,
+  rest: number,
+  position: number
+): string {
+  return hashPair(
+    JSON.stringify({
+      exercise_id: exerciseId.trim(),
+      sets,
+      reps: reps.trim(),
+      rest,
+      position,
+    })
+  );
+}
+
+/** Construit la base de versions d'un agrégat programme tel que vu au pull/push. */
+export function buildProgramBaseFromRemote(row: CloudProgramAggregateRow): SyncProgramBase {
+  const sessions: SyncProgramBase['sessions'] = {};
+  const exercises: SyncProgramBase['exercises'] = {};
+  for (const session of row.program_sessions) {
+    if (session.deleted_at !== null) continue;
+    sessions[session.id] = {
+      revision: session.revision,
+      updatedAt: session.updated_at,
+      name: session.name.trim(),
+      position: session.position,
+    };
+    for (const exercise of session.program_exercises) {
+      if (exercise.deleted_at !== null) continue;
+      exercises[exercise.id] = {
+        revision: exercise.revision,
+        updatedAt: exercise.updated_at,
+        fingerprint: fingerprintExerciseFields(
+          exercise.exercise_id,
+          exercise.sets,
+          exercise.reps,
+          exercise.rest,
+          exercise.position
+        ),
+      };
+    }
+  }
+  return {
+    revision: row.revision,
+    updatedAt: row.updated_at,
+    name: row.name.trim(),
+    position: row.position,
+    sessions,
+    exercises,
+  };
 }
 
 export function convertServerSettings(row: {

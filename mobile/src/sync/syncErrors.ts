@@ -11,6 +11,8 @@ export const SYNC_ERROR_MESSAGES = {
     'Impossible de joindre le serveur. Tes modifications restent sur cet appareil et seront envoyées dès le retour de la connexion.',
   auth: 'Session expirée ou accès refusé. Reconnecte-toi puis réessaie.',
   validation: 'Une donnée n’a pas pu être synchronisée. Tes données locales sont conservées.',
+  conflict:
+    'Un conflit de synchronisation n’a pas pu être résolu automatiquement. Tes données locales sont conservées.',
   server: 'Le serveur est momentanément indisponible. Réessaie dans un instant.',
 } as const;
 
@@ -108,6 +110,22 @@ export function createValidationSyncError(
   const info: SyncErrorInfo = {
     kind: 'validation',
     message: SYNC_ERROR_MESSAGES.validation,
+    at: now,
+  };
+  if (entity !== undefined) info.entity = entity;
+  if (entityId !== undefined) info.entityId = entityId;
+  return info;
+}
+
+/** Conflit irrésolu après plusieurs tentatives CAS : bloqué en validation. */
+export function createConflictSyncError(
+  now: number,
+  entity?: SyncEntity,
+  entityId?: string
+): SyncErrorInfo {
+  const info: SyncErrorInfo = {
+    kind: 'validation',
+    message: SYNC_ERROR_MESSAGES.conflict,
     at: now,
   };
   if (entity !== undefined) info.entity = entity;

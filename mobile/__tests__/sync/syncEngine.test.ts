@@ -386,7 +386,7 @@ describe('SyncEngine — push/pull offline-first', () => {
     };
     server.mocks.updateProgram.mockResolvedValueOnce({
       data: null,
-      error: { code: '23514', message: 'check constraint violated' },
+      error: { code: '23502', message: 'not null violation' },
     });
     mutateState((current) => ({
       ...current,
@@ -468,9 +468,17 @@ describe('SyncEngine — push/pull offline-first', () => {
     expect(server.state.programs).toHaveLength(2);
     const pushed = server.state.programs.find((program) => program.client_key === 'prog-remote');
     expect(pushed?.name).toBe('Local dirty');
+    const pushedSessions = server.state.sessions.filter(
+      (session) => session.program_id === pushed?.id
+    );
+    expect(pushedSessions.filter((session) => session.deleted_at === null)).toHaveLength(1);
+    expect(pushedSessions.find((session) => session.client_key === 'session-1')).toMatchObject({
+      deleted_at: null,
+      name: 'Séance locale',
+    });
     expect(
-      server.state.sessions.filter((session) => session.program_id === pushed?.id)
-    ).toHaveLength(1);
+      pushedSessions.find((session) => session.client_key === 'session-distante')?.deleted_at
+    ).not.toBeNull();
     expect(stateStore.getState().programs).toHaveLength(2);
     expect(stateStore.getState().history).toHaveLength(1);
   });
@@ -663,7 +671,7 @@ describe('SyncEngine — push/pull offline-first', () => {
     expect(state.selectedProgramSessionId).toBeNull();
   });
 
-  it('ne laisse pas une suppression distante écraser une entité locale dirty (ressuscitation locale)', async () => {
+  it('une suppression distante gagne sur une édition locale dirty (pas de résurrection)', async () => {
     const { engine, server } = await createHarness();
     mutateState((current) => ({
       ...current,
@@ -683,13 +691,13 @@ describe('SyncEngine — push/pull offline-first', () => {
     const result = await engine.syncNow();
     expect(result).toMatchObject({ ok: true });
     const state = stateStore.getState();
-    expect(state.programs).toHaveLength(1);
-    expect(state.programs[0]?.name).toBe('Renommé hors ligne');
+    expect(state.programs).toHaveLength(0);
     expect(server.state.programs).toHaveLength(1);
     expect(server.state.programs[0]).toMatchObject({
-      name: 'Renommé hors ligne',
-      deleted_at: null,
+      deleted_at: expect.any(String),
     });
+    expect(engine.getSnapshot().pendingCount).toBe(0);
+    expect(engine.getSnapshot().counters.conflicts).toBeGreaterThanOrEqual(1);
   });
 
   it('pull distant : séance renommée et exercice supprimé (tombstone enfant) appliqués une seule fois', async () => {
@@ -994,8 +1002,8 @@ describe('SyncEngine — push/pull offline-first', () => {
       attempts: 0,
       retryAt: null,
       lastRunReason: null,
-      lastCycle: { pushed: 0, pulled: 0 },
-      counters: { pushed: 0, pulled: 0 },
+      lastCycle: { pushed: 0, pulled: 0, conflicts: 0 },
+      counters: { pushed: 0, pulled: 0, conflicts: 0 },
     };
     expect(syncStatusLabel(base, now)).toBe('Pas encore synchronisé');
     expect(syncStatusLabel({ ...base, pendingCount: 2 }, now)).toBe('2 modifications en attente');
@@ -1323,7 +1331,7 @@ describe('SyncEngine — push/pull offline-first', () => {
     expect(engine.getSnapshot()).toMatchObject({ status: 'idle', pendingCount: 0, error: null });
   });
 
-  it('pull simultané tombstone distant + upsert local dirty : dirty conservé, non-dirty retiré', async () => {
+  it('tombstones distants simultanés : le dirty local est retiré (suppression gagne), non-dirty aussi', async () => {
     const { engine, server } = await createHarness();
     const secondProgram: CustomProgram = { ...localProgram, id: 'prog-2', name: 'Programme 2' };
     mutateState((current) => ({
@@ -1340,34 +1348,19 @@ describe('SyncEngine — push/pull offline-first', () => {
       ),
     }));
     expect(engine.getSnapshot().pendingCount).toBe(1);
-    server.mocks.updateProgram.mockResolvedValueOnce({
-      data: null,
-      error: { code: '23514', message: 'check constraint violated' },
-    });
 
     const first = await engine.syncNow();
-    expect(first).toMatchObject({ ok: false, errorKind: 'validation' });
-    let state = stateStore.getState();
-    expect(state.programs.map((program) => program.id)).toEqual(['prog-1']);
-    expect(state.programs[0]?.name).toBe('Dirty local');
+    expect(first).toMatchObject({ ok: true });
+    const state = stateStore.getState();
+    expect(state.programs).toHaveLength(0);
     expect(engine.getSnapshot()).toMatchObject({
-      status: 'error',
-      pendingCount: 1,
+      status: 'idle',
+      pendingCount: 0,
       retryAt: null,
-      error: { kind: 'validation', entity: 'program', entityId: 'prog-1' },
+      error: null,
     });
-
-    const second = await engine.syncNow();
-    expect(second).toMatchObject({ ok: true });
-    state = stateStore.getState();
-    expect(state.programs.map((program) => program.id)).toEqual(['prog-1']);
-    expect(server.state.programs.find((program) => program.client_key === 'prog-1')).toMatchObject({
-      name: 'Dirty local',
-      deleted_at: null,
-    });
-    expect(
-      server.state.programs.find((program) => program.client_key === 'prog-2')?.deleted_at
-    ).not.toBeNull();
+    expect(engine.getSnapshot().counters.conflicts).toBeGreaterThanOrEqual(1);
+    expect(server.state.programs.every((program) => program.deleted_at !== null)).toBe(true);
   });
 
   it('validation : entité bloquée persistée, aucun retry automatique, réessai manuel seulement', async () => {

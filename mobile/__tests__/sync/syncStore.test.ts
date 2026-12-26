@@ -31,6 +31,22 @@ function userState(userId: string, overrides: Partial<SyncUserState> = {}): Sync
     baselineEpoch: 1,
     lastPulledAt: '2026-12-26T10:00:00.000Z',
     snapshot: { settings: 'fp-settings', programs: { 'prog-1': 'fp-prog' }, logs: {} },
+    bases: {
+      settings: { revision: 1, updatedAt: '2026-12-26T10:00:00.000Z' },
+      programs: {
+        'prog-1': {
+          revision: 2,
+          updatedAt: '2026-12-26T10:00:00.000Z',
+          name: 'Programme',
+          position: 0,
+          sessions: {},
+          exercises: {},
+        },
+      },
+      logs: {},
+      syncedPrograms: { 'prog-1': true },
+      syncedLogs: {},
+    },
     outbox: [
       {
         entity: 'program',
@@ -47,7 +63,7 @@ function userState(userId: string, overrides: Partial<SyncUserState> = {}): Sync
     lastAttemptAt: 1000,
     attempts: 0,
     retryAt: null,
-    counters: { pushed: 2, pulled: 3 },
+    counters: { pushed: 2, pulled: 3, conflicts: 1 },
     deferredProgramKeys: [],
     ...overrides,
   };
@@ -60,6 +76,13 @@ describe('syncStore — persistance de l’état de synchronisation', () => {
     const bob = userState('user-2', {
       outbox: [],
       snapshot: { settings: 'fp-bob', programs: {}, logs: {} },
+      bases: {
+        settings: null,
+        programs: {},
+        logs: {},
+        syncedPrograms: {},
+        syncedLogs: {},
+      },
       operationCounter: 0,
     });
 

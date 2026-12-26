@@ -4,19 +4,25 @@ import { authService as defaultAuthService, type AuthService } from '@/auth';
 import {
   defaultSyncCloudClient,
   type CloudErrorLike,
-  type CloudProgramExerciseRow,
-  type CloudProgramSessionRecord,
+  type CloudProgramAggregateRow,
   type SyncCloudClient,
-  type SyncExerciseUpdate,
-  type SyncProgramUpdate,
-  type SyncSessionUpdate,
   type SyncWorkoutLogUpdate,
 } from '@/cloud';
-import type { AppState, WorkoutLog } from '@/domain';
+import {
+  MAX_HISTORY,
+  customProgramSchema,
+  defaultAppState,
+  reconcileProgramSelection,
+  type AppState,
+  type CustomProgram,
+  type Settings,
+  type WorkoutLog,
+} from '@/domain';
 import { stateStore, type StateStore } from '@/storage';
 import { asyncStorageAdapter, type StorageAdapter } from '@/storage/adapter';
 
 import {
+  createConflictSyncError,
   createSyncError,
   createValidationSyncError,
   isMissingFunctionError,
@@ -28,16 +34,16 @@ import {
   buildProgramPayload,
   buildSettingsRow,
   buildWorkoutLogInsert,
+  convertServerSettings,
+  convertServerWorkoutLog,
   fingerprintLog,
+  fingerprintProgram,
   fingerprintSettings,
   normalizeEntityKey,
   parseIsoDateMs,
-  toExerciseInsert,
-  toSessionInsert,
-  type ProgramPayload,
-  type ProgramSessionPayload,
 } from './syncMapping';
 import { mergeRemoteSyncData } from './syncMerge';
+import { reconcileProgramAggregate, type ProgramReconcilePlan } from './syncProgramReconcile';
 import {
   clearSyncUserState,
   loadSyncDeviceState,
@@ -48,6 +54,9 @@ import {
 } from './syncStore';
 import {
   EMPTY_SYNC_PUBLIC_STATE,
+  TOMBSTONE_RETENTION_DAYS,
+  TOMBSTONE_RETENTION_MS,
+  type SyncBases,
   type SyncCounters,
   type SyncErrorInfo,
   type SyncOperation,
@@ -61,6 +70,7 @@ import {
 /** Backoff doux borné : 5 s, 30 s, 2 min. */
 export const SYNC_BACKOFF_MS = [5_000, 30_000, 120_000] as const;
 export const SYNC_DEBOUNCE_MS = 1_500;
+const MAX_CAS_ATTEMPTS = 4;
 
 export interface SyncEngineOptions {
   client?: SyncCloudClient | null;
@@ -72,22 +82,44 @@ export interface SyncEngineOptions {
   backoffMs?: readonly number[];
 }
 
-type PushFailure =
-  | { kind: 'fatal'; error: SyncErrorInfo }
-  | { kind: 'validation'; error: SyncErrorInfo }
-  | { kind: 'cancelled' };
-
-type PushStep = { ok: true } | { ok: false; failure: PushFailure };
+type OpOutcome =
+  | {
+      status: 'ok';
+      conflicts: number;
+      /** true = ne pas retirer l'opération (séance active, réessai après la séance). */
+      deferred?: boolean;
+      /**
+       * Empreinte locale poussée (à poser comme snapshot) ; `undefined` signifie
+       * que le handler a déjà posé snapshot/base/local (serveur gagnant, tombstone).
+       */
+      localFingerprint?: string | null;
+    }
+  | { status: 'validation'; error: SyncErrorInfo }
+  | { status: 'fatal'; error: SyncErrorInfo }
+  | { status: 'cancelled' };
 
 interface PushOutcome {
   pushed: number;
+  conflicts: number;
+  deferred: boolean;
   fatalError: SyncErrorInfo | null;
   validationError: SyncErrorInfo | null;
 }
 
 interface PullOutcome {
   pulled: number;
+  conflicts: number;
   error: SyncErrorInfo | null;
+}
+
+function emptyBases(): SyncBases {
+  return {
+    settings: null,
+    programs: {},
+    logs: {},
+    syncedPrograms: {},
+    syncedLogs: {},
+  };
 }
 
 function samePublicState(a: SyncPublicState, b: SyncPublicState): boolean {
@@ -102,8 +134,10 @@ function samePublicState(a: SyncPublicState, b: SyncPublicState): boolean {
     a.lastRunReason === b.lastRunReason &&
     a.lastCycle.pushed === b.lastCycle.pushed &&
     a.lastCycle.pulled === b.lastCycle.pulled &&
+    a.lastCycle.conflicts === b.lastCycle.conflicts &&
     a.counters.pushed === b.counters.pushed &&
     a.counters.pulled === b.counters.pulled &&
+    a.counters.conflicts === b.counters.conflicts &&
     a.error?.kind === b.error?.kind &&
     a.error?.message === b.error?.message &&
     a.error?.at === b.error?.at &&
@@ -126,6 +160,7 @@ function createUserState(userId: string, state: AppState): SyncUserState {
     baselineEpoch: 0,
     lastPulledAt: null,
     snapshot,
+    bases: emptyBases(),
     outbox: [],
     operationCounter: 0,
     lastError: null,
@@ -133,7 +168,7 @@ function createUserState(userId: string, state: AppState): SyncUserState {
     lastAttemptAt: null,
     attempts: 0,
     retryAt: null,
-    counters: { pushed: 0, pulled: 0 },
+    counters: { pushed: 0, pulled: 0, conflicts: 0 },
     deferredProgramKeys: [],
   };
 }
@@ -142,77 +177,12 @@ function operationKey(entity: SyncOperation['entity'], entityId: string): string
   return `${entity}:${entityId}`;
 }
 
-function normalizedName(value: string): string {
-  return value.trim().toLowerCase();
-}
-
 function findLogInState(state: AppState, key: string): WorkoutLog | null {
   return state.history.find((log) => normalizeEntityKey(log.id) === key) ?? null;
 }
 
-function matchServerSession(
-  serverSessions: readonly CloudProgramSessionRecord[],
-  session: ProgramSessionPayload,
-  claimed: ReadonlySet<string>
-): CloudProgramSessionRecord | null {
-  const active = serverSessions.filter(
-    (candidate) => candidate.deleted_at === null && !claimed.has(candidate.id)
-  );
-  const byKey = active.find(
-    (candidate) => normalizeEntityKey(candidate.client_key) === session.clientKey
-  );
-  if (byKey) return byKey;
-  const byName = active.find(
-    (candidate) => normalizedName(candidate.name) === normalizedName(session.name)
-  );
-  if (byName) return byName;
-  const legacyByPosition = active.find(
-    (candidate) => candidate.client_key === null && candidate.position === session.position
-  );
-  if (legacyByPosition) return legacyByPosition;
-  const byPosition = active.find((candidate) => candidate.position === session.position);
-  if (byPosition) return byPosition;
-  const tombstones = serverSessions
-    .filter(
-      (candidate) =>
-        candidate.deleted_at !== null &&
-        normalizeEntityKey(candidate.client_key) === session.clientKey &&
-        !claimed.has(candidate.id)
-    )
-    .slice()
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  return tombstones[0] ?? null;
-}
-
-function matchServerExercise(
-  serverExercises: readonly CloudProgramExerciseRow[],
-  exercise: ProgramSessionPayload['exercises'][number],
-  claimed: ReadonlySet<string>
-): CloudProgramExerciseRow | null {
-  const active = serverExercises.filter(
-    (candidate) => candidate.deleted_at === null && !claimed.has(candidate.id)
-  );
-  const byKey = active.find(
-    (candidate) => normalizeEntityKey(candidate.client_key) === exercise.clientKey
-  );
-  if (byKey) return byKey;
-  const byExercise = active.find(
-    (candidate) => candidate.exercise_id.trim() === exercise.exercise_id
-  );
-  if (byExercise) return byExercise;
-  const legacyByPosition = active.find(
-    (candidate) => candidate.client_key === null && candidate.position === exercise.position
-  );
-  if (legacyByPosition) return legacyByPosition;
-  const byPosition = active.find((candidate) => candidate.position === exercise.position);
-  if (byPosition) return byPosition;
-  const tombstone = serverExercises.find(
-    (candidate) =>
-      candidate.deleted_at !== null &&
-      normalizeEntityKey(candidate.client_key) === exercise.clientKey &&
-      !claimed.has(candidate.id)
-  );
-  return tombstone ?? null;
+function findProgramInState(state: AppState, key: string): CustomProgram | null {
+  return state.programs.find((program) => normalizeEntityKey(program.id) === key) ?? null;
 }
 
 function workoutLogUpdateFromInsert(row: {
@@ -248,13 +218,49 @@ function workoutLogUpdateFromInsert(row: {
   };
 }
 
+function isUniqueViolation(error: CloudErrorLike | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+  return code === '23505' || message.includes('duplicate key');
+}
+
+function isLimitViolation(error: CloudErrorLike | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+  return (
+    code === '23514' ||
+    message.includes('check constraint') ||
+    message.includes('maximum') ||
+    message.includes('limite')
+  );
+}
+
+function sortHistory(logs: readonly WorkoutLog[]): WorkoutLog[] {
+  return logs
+    .slice()
+    .sort((a, b) => {
+      if (b.finishedAt !== a.finishedAt) return b.finishedAt - a.finishedAt;
+      if (b.startedAt !== a.startedAt) return b.startedAt - a.startedAt;
+      return a.id.localeCompare(b.id);
+    })
+    .slice(0, MAX_HISTORY);
+}
+
+function sameSettings(a: Settings, b: Settings): boolean {
+  return a.theme === b.theme && a.sound === b.sound;
+}
+
 /**
- * Moteur de synchronisation offline-first P1.4a :
- * - détecte les changements locaux par diff d'empreintes (sans toucher aux
- *   mutateurs métier) et alimente une outbox persistée par utilisateur ;
- * - pousse les entités dirty (upserts idempotents par `client_key`, tombstones
- *   pour les suppressions locales) puis tire les lignes modifiées depuis le
- *   curseur serveur et les fusionne sans écraser le local dirty ;
+ * Moteur de synchronisation offline-first P1.4a/P1.4b :
+ * - détecte les changements locaux par diff d'empreintes et alimente une
+ *   outbox persistée par utilisateur (avec horodatage local de mutation) ;
+ * - pousse avec CAS (`revision` de base) et arbitre les conflits de façon
+ *   déterministe (tombstone distant prioritaire, sinon horodatage local vs
+ *   serveur, égalité = serveur ; enfants de programme fusionnés finement) ;
+ * - tire les lignes modifiées depuis le curseur serveur, applique les
+ *   tombstones et purge les tombstones anciens (serveur + reprise complète) ;
  * - un seul cycle à la fois, backoff borné, arrêt propre en déconnexion ;
  * - la séance active (`ActiveWorkout`) n'entre jamais dans le modèle sync.
  */
@@ -283,7 +289,7 @@ export class SyncEngine {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private persistQueue: Promise<void> = Promise.resolve();
   private deviceState: SyncDeviceState | null = null;
-  private lastCycle: SyncCounters = { pushed: 0, pulled: 0 };
+  private lastCycle: SyncCounters = { pushed: 0, pulled: 0, conflicts: 0 };
   private lastRunReason: SyncRunReason | null = null;
 
   private publicState: SyncPublicState = EMPTY_SYNC_PUBLIC_STATE;
@@ -441,11 +447,16 @@ export class SyncEngine {
     }, delay);
   }
 
+  private isOperationDeferred(record: SyncUserState, operation: SyncOperation): boolean {
+    return (
+      operation.entity === 'program' && record.deferredProgramKeys.includes(operation.entityId)
+    );
+  }
+
   private requestSync(delayMs: number, reason: SyncRunReason): void {
     if (!this.client || !this.activeUserId || !this.activeState) return;
     if (this.activeState.lastError?.kind === 'validation' && reason !== 'manual') {
-      // Entité bloquée en validation : réessai manuel uniquement, pas de boucle
-      // automatique sur les changements d'état / le premier plan / le backoff.
+      // Entité bloquée en validation/conflit : réessai manuel uniquement.
       return;
     }
     if (this.runningPromise) {
@@ -479,7 +490,7 @@ export class SyncEngine {
     this.activeUserId = null;
     this.activeState = null;
     this.syncing = false;
-    this.lastCycle = { pushed: 0, pulled: 0 };
+    this.lastCycle = { pushed: 0, pulled: 0, conflicts: 0 };
     this.lastRunReason = null;
     this.clearDeviceOwner();
     this.emit();
@@ -591,7 +602,7 @@ export class SyncEngine {
       this.activeUserId = userId;
       this.activeState = record;
       this.syncing = false;
-      this.lastCycle = { pushed: 0, pulled: 0 };
+      this.lastCycle = { pushed: 0, pulled: 0, conflicts: 0 };
       this.lastRunReason = null;
       this.reconcileOutbox(state);
       if (deviceTouched) await this.persistDevice();
@@ -614,7 +625,8 @@ export class SyncEngine {
       void this.persistActive();
       this.emit();
     }
-    this.requestSync(this.debounceMs, 'change');
+    // Fin de séance active : rejoue immédiatement le pull/les changements différés.
+    this.requestSync(deferredReady ? 0 : this.debounceMs, 'change');
   }
 
   /**
@@ -735,6 +747,75 @@ export class SyncEngine {
     return this.persistQueue;
   }
 
+  /** Applique une mutation interne (pull/conflit) sans la capturer comme changement local. */
+  private applyInternalState(mutator: (current: AppState) => AppState): void {
+    const current = this.store.getState();
+    const next = mutator(current);
+    if (next === current) return;
+    this.suppressCapture = true;
+    try {
+      this.store.setState(next);
+    } finally {
+      this.suppressCapture = false;
+    }
+  }
+
+  private pruneObsoleteLocalEntries(record: SyncUserState, state: AppState): void {
+    const model = buildLocalSyncModel(state);
+    for (const key of Object.keys(record.snapshot.programs)) {
+      if (
+        !(key in model.programs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `program:${key}`)
+      ) {
+        delete record.snapshot.programs[key];
+        delete record.bases.programs[key];
+        delete record.bases.syncedPrograms[key];
+      }
+    }
+    for (const key of Object.keys(record.bases.programs)) {
+      if (
+        !(key in model.programs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `program:${key}`)
+      ) {
+        delete record.bases.programs[key];
+      }
+    }
+    for (const key of Object.keys(record.bases.syncedPrograms)) {
+      if (
+        !(key in model.programs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `program:${key}`)
+      ) {
+        delete record.bases.syncedPrograms[key];
+      }
+    }
+    for (const key of Object.keys(record.snapshot.logs)) {
+      if (
+        !(key in model.logs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `log:${key}`)
+      ) {
+        delete record.snapshot.logs[key];
+        delete record.bases.logs[key];
+        delete record.bases.syncedLogs[key];
+      }
+    }
+    for (const key of Object.keys(record.bases.logs)) {
+      if (
+        !(key in model.logs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `log:${key}`)
+      ) {
+        delete record.bases.logs[key];
+      }
+    }
+    for (const key of Object.keys(record.bases.syncedLogs)) {
+      if (
+        !(key in model.logs) &&
+        !record.outbox.some((op) => operationKey(op.entity, op.entityId) === `log:${key}`)
+      ) {
+        delete record.bases.syncedLogs[key];
+      }
+    }
+  }
+
   private runSync(reason: SyncRunReason): Promise<SyncRunResult> {
     if (this.runningPromise) return this.runningPromise;
     if (!this.client) {
@@ -787,6 +868,7 @@ export class SyncEngine {
 
     let pushed = 0;
     let pulled = 0;
+    let conflicts = 0;
     try {
       const sessionResult = await client.auth.getSession();
       if (!isCurrent()) return this.cancelledResult();
@@ -795,10 +877,7 @@ export class SyncEngine {
           record,
           createSyncError(sessionResult.error, this.now()),
           isCurrent,
-          {
-            pushed,
-            pulled,
-          }
+          { pushed, pulled, conflicts }
         );
       }
       const sessionUserId = sessionResult.data.session?.user?.id;
@@ -821,25 +900,37 @@ export class SyncEngine {
       const pushOutcome = await this.pushOutbox(client, userId, record, isCurrent);
       if (!isCurrent()) return this.cancelledResult();
       pushed = pushOutcome.pushed;
+      conflicts = pushOutcome.conflicts;
       if (pushOutcome.fatalError) {
-        return this.finishFailure(record, pushOutcome.fatalError, isCurrent, { pushed, pulled });
+        return this.finishFailure(record, pushOutcome.fatalError, isCurrent, {
+          pushed,
+          pulled,
+          conflicts,
+        });
       }
 
       const pullOutcome = await this.pullRemote(client, userId, record, isCurrent);
       if (!isCurrent()) return this.cancelledResult();
       pulled = pullOutcome.pulled;
+      conflicts += pullOutcome.conflicts;
       if (pullOutcome.error) {
-        return this.finishFailure(record, pullOutcome.error, isCurrent, { pushed, pulled });
+        return this.finishFailure(record, pullOutcome.error, isCurrent, {
+          pushed,
+          pulled,
+          conflicts,
+        });
       }
 
       if (pushOutcome.validationError) {
         return this.finishFailure(record, pushOutcome.validationError, isCurrent, {
           pushed,
           pulled,
+          conflicts,
         });
       }
 
       this.reconcileOutbox(this.store.getState());
+      this.pruneObsoleteLocalEntries(record, this.store.getState());
       const finishedAt = this.now();
       record.lastAttemptAt = finishedAt;
       record.lastSyncedAt = finishedAt;
@@ -850,21 +941,26 @@ export class SyncEngine {
       record.counters = {
         pushed: record.counters.pushed + pushed,
         pulled: record.counters.pulled + pulled,
+        conflicts: record.counters.conflicts + conflicts,
       };
-      this.lastCycle = { pushed, pulled };
+      this.lastCycle = { pushed, pulled, conflicts };
       this.syncing = false;
       await this.persistActive();
       if (!isCurrent()) return this.cancelledResult();
       this.emit();
-      if (record.outbox.length > 0) {
+      const hasActionable = record.outbox.some(
+        (operation) => !this.isOperationDeferred(record, operation)
+      );
+      if (hasActionable) {
         this.requestSync(0, 'followup');
       }
-      return { ok: true, pushed, pulled };
+      return { ok: true, pushed, pulled, conflicts };
     } catch (error) {
       if (!isCurrent()) return this.cancelledResult();
       return this.finishFailure(record, createSyncError(error, this.now()), isCurrent, {
         pushed,
         pulled,
+        conflicts,
       });
     } finally {
       if (this.syncing && isCurrent()) {
@@ -878,7 +974,7 @@ export class SyncEngine {
     record: SyncUserState,
     error: SyncErrorInfo,
     isCurrent: () => boolean,
-    counts: { pushed: number; pulled: number }
+    counts: { pushed: number; pulled: number; conflicts: number }
   ): Promise<SyncRunResult> {
     if (!isCurrent()) return this.cancelledResult();
     const now = this.now();
@@ -894,8 +990,13 @@ export class SyncEngine {
     record.counters = {
       pushed: record.counters.pushed + counts.pushed,
       pulled: record.counters.pulled + counts.pulled,
+      conflicts: record.counters.conflicts + counts.conflicts,
     };
-    this.lastCycle = { pushed: counts.pushed, pulled: counts.pulled };
+    this.lastCycle = {
+      pushed: counts.pushed,
+      pulled: counts.pulled,
+      conflicts: counts.conflicts,
+    };
     this.syncing = false;
     await this.persistActive();
     this.emit();
@@ -905,10 +1006,10 @@ export class SyncEngine {
     return { ok: false, reason: 'error', error: error.message, errorKind: error.kind };
   }
 
-  private failureFromCloudError(error: CloudErrorLike | null): PushFailure {
+  private failureFromCloudError(error: CloudErrorLike | null): OpOutcome {
     const info = createSyncError(error, this.now());
-    if (info.kind === 'validation') return { kind: 'validation', error: info };
-    return { kind: 'fatal', error: info };
+    if (info.kind === 'validation') return { status: 'validation', error: info };
+    return { status: 'fatal', error: info };
   }
 
   private async pushOutbox(
@@ -918,6 +1019,8 @@ export class SyncEngine {
     isCurrent: () => boolean
   ): Promise<PushOutcome> {
     let pushed = 0;
+    let conflicts = 0;
+    let deferred = false;
     let validationError: SyncErrorInfo | null = null;
     const initialKeys = record.outbox.map((operation) =>
       operationKey(operation.entity, operation.entityId)
@@ -925,7 +1028,7 @@ export class SyncEngine {
 
     for (const key of initialKeys) {
       if (!isCurrent()) {
-        return { pushed, fatalError: null, validationError };
+        return { pushed, conflicts, deferred, fatalError: null, validationError };
       }
       this.reconcileOutbox(this.store.getState());
       const index = record.outbox.findIndex(
@@ -936,153 +1039,86 @@ export class SyncEngine {
       if (!operation) continue;
       const sentVersion = operation.version;
 
-      let step: PushStep;
-      let appliedFingerprint: string | null = operation.fingerprint;
+      let outcome: OpOutcome;
       if (operation.entity === 'settings') {
         if (operation.kind === 'delete') {
-          step = { ok: true };
+          outcome = { status: 'ok', conflicts: 0, localFingerprint: null };
         } else {
-          const settings = this.store.getState().settings;
-          const row = buildSettingsRow(userId, settings);
-          const result = await client.pushUserSettings(row);
-          if (!isCurrent()) return { pushed, fatalError: null, validationError };
-          if (result.error) step = { ok: false, failure: this.failureFromCloudError(result.error) };
-          else {
-            step = { ok: true };
-            appliedFingerprint = fingerprintSettings(settings);
-          }
+          outcome = await this.pushSettingsOperation(client, userId, record, operation, isCurrent);
         }
       } else if (operation.entity === 'program') {
         if (operation.kind === 'delete') {
-          const findResult = await client.findProgramByClientKey(userId, operation.entityId);
-          if (!isCurrent()) return { pushed, fatalError: null, validationError };
-          if (findResult.error) {
-            step = { ok: false, failure: this.failureFromCloudError(findResult.error) };
-          } else if (!findResult.data || findResult.data.deleted_at !== null) {
-            step = { ok: true };
-          } else {
-            const deletedAt = new Date(this.now()).toISOString();
-            const update = await client.updateProgram(findResult.data.id, {
-              deleted_at: deletedAt,
-            });
-            if (!isCurrent()) return { pushed, fatalError: null, validationError };
-            step = update.error
-              ? { ok: false, failure: this.failureFromCloudError(update.error) }
-              : { ok: true };
-          }
+          outcome = await this.pushProgramDelete(client, userId, record, operation, isCurrent);
         } else {
-          const state = this.store.getState();
-          const programIndex = state.programs.findIndex(
-            (candidate) => normalizeEntityKey(candidate.id) === operation.entityId
-          );
-          const program = programIndex >= 0 ? state.programs[programIndex] : undefined;
-          if (!program) {
-            this.reconcileOutbox(state);
-            continue;
-          }
-          const payloadResult = buildProgramPayload(userId, program, programIndex);
-          if (!payloadResult.ok) {
-            step = {
-              ok: false,
-              failure: { kind: 'validation', error: createValidationSyncError(this.now()) },
-            };
-          } else {
-            appliedFingerprint = payloadResult.value.fingerprint;
-            step = await this.pushProgramAggregate(client, userId, payloadResult.value, isCurrent);
-          }
+          outcome = await this.pushProgramOperation(client, userId, record, operation, isCurrent);
         }
+      } else if (operation.kind === 'delete') {
+        outcome = await this.pushLogDelete(client, userId, record, operation, isCurrent);
       } else {
-        if (operation.kind === 'delete') {
-          const findResult = await client.findWorkoutLogByClientKey(userId, operation.entityId);
-          if (!isCurrent()) return { pushed, fatalError: null, validationError };
-          if (findResult.error) {
-            step = { ok: false, failure: this.failureFromCloudError(findResult.error) };
-          } else if (!findResult.data || findResult.data.deleted_at !== null) {
-            step = { ok: true };
-          } else {
-            const deletedAt = new Date(this.now()).toISOString();
-            const update = await client.updateWorkoutLog(findResult.data.id, {
-              deleted_at: deletedAt,
-            });
-            if (!isCurrent()) return { pushed, fatalError: null, validationError };
-            step = update.error
-              ? { ok: false, failure: this.failureFromCloudError(update.error) }
-              : { ok: true };
-          }
-        } else {
-          const log = findLogInState(this.store.getState(), operation.entityId);
-          if (!log) {
-            this.reconcileOutbox(this.store.getState());
-            continue;
-          }
-          const rowResult = buildWorkoutLogInsert(userId, log);
-          if (!rowResult.ok) {
-            step = {
-              ok: false,
-              failure: { kind: 'validation', error: createValidationSyncError(this.now()) },
-            };
-          } else {
-            appliedFingerprint = fingerprintLog(log);
-            const findResult = await client.findWorkoutLogByClientKey(
-              userId,
-              rowResult.value.client_key
-            );
-            if (!isCurrent()) return { pushed, fatalError: null, validationError };
-            if (findResult.error) {
-              step = { ok: false, failure: this.failureFromCloudError(findResult.error) };
-            } else if (findResult.data) {
-              const update = await client.updateWorkoutLog(
-                findResult.data.id,
-                workoutLogUpdateFromInsert(rowResult.value)
-              );
-              if (!isCurrent()) return { pushed, fatalError: null, validationError };
-              step = update.error
-                ? { ok: false, failure: this.failureFromCloudError(update.error) }
-                : { ok: true };
-            } else {
-              const inserted = await client.insertWorkoutLog(rowResult.value);
-              if (!isCurrent()) return { pushed, fatalError: null, validationError };
-              if (inserted.error) {
-                step = { ok: false, failure: this.failureFromCloudError(inserted.error) };
-              } else if (!inserted.data?.id) {
-                step = { ok: false, failure: this.failureFromCloudError(null) };
-              } else {
-                step = { ok: true };
-              }
-            }
-          }
-        }
+        outcome = await this.pushLogUpsert(client, userId, record, operation, isCurrent);
       }
 
-      if (!isCurrent()) return { pushed, fatalError: null, validationError };
-      if (!step.ok) {
-        if (step.failure.kind === 'cancelled') {
-          return { pushed, fatalError: null, validationError };
-        }
-        if (step.failure.kind === 'validation') {
-          validationError =
-            validationError ??
-            withSyncErrorEntity(step.failure.error, operation.entity, operation.entityId);
-          continue;
-        }
-        return { pushed, fatalError: step.failure.error, validationError };
+      if (!isCurrent()) {
+        return { pushed, conflicts, deferred, fatalError: null, validationError };
+      }
+      if (outcome.status === 'cancelled') {
+        return { pushed, conflicts, deferred, fatalError: null, validationError };
+      }
+      if (outcome.status === 'validation') {
+        validationError =
+          validationError ??
+          withSyncErrorEntity(outcome.error, operation.entity, operation.entityId);
+        continue;
+      }
+      if (outcome.status === 'fatal') {
+        return {
+          pushed,
+          conflicts,
+          deferred,
+          fatalError: outcome.error,
+          validationError,
+        };
       }
 
-      if (operation.kind === 'upsert') {
-        if (operation.entity === 'settings') {
-          record.snapshot.settings = appliedFingerprint;
-        } else if (operation.entity === 'program') {
-          if (appliedFingerprint) record.snapshot.programs[operation.entityId] = appliedFingerprint;
-        } else if (appliedFingerprint) {
-          record.snapshot.logs[operation.entityId] = appliedFingerprint;
+      conflicts += outcome.conflicts;
+      if (outcome.deferred) {
+        deferred = true;
+        if (
+          operation.entity === 'program' &&
+          !record.deferredProgramKeys.includes(operation.entityId)
+        ) {
+          record.deferredProgramKeys = [...record.deferredProgramKeys, operation.entityId].sort();
         }
-      } else if (operation.entity === 'settings') {
-        record.snapshot.settings = null;
+        await this.persistActive();
+        continue;
+      }
+
+      if (operation.entity === 'settings') {
+        if (outcome.localFingerprint !== undefined) {
+          record.snapshot.settings = outcome.localFingerprint;
+        }
       } else if (operation.entity === 'program') {
-        delete record.snapshot.programs[operation.entityId];
-      } else if (operation.entity === 'log') {
+        if (operation.kind === 'delete') {
+          delete record.snapshot.programs[operation.entityId];
+          delete record.bases.programs[operation.entityId];
+        } else if (outcome.localFingerprint !== undefined) {
+          if (outcome.localFingerprint === null) {
+            delete record.snapshot.programs[operation.entityId];
+          } else {
+            record.snapshot.programs[operation.entityId] = outcome.localFingerprint;
+          }
+        }
+      } else if (operation.kind === 'delete') {
         delete record.snapshot.logs[operation.entityId];
+        delete record.bases.logs[operation.entityId];
+      } else if (outcome.localFingerprint !== undefined) {
+        if (outcome.localFingerprint === null) {
+          delete record.snapshot.logs[operation.entityId];
+        } else {
+          record.snapshot.logs[operation.entityId] = outcome.localFingerprint;
+        }
       }
+
       const currentIndex = record.outbox.findIndex(
         (candidate) =>
           candidate.entity === operation.entity &&
@@ -1095,133 +1131,769 @@ export class SyncEngine {
       }
       this.reconcileOutbox(this.store.getState());
       await this.persistActive();
-      if (!isCurrent()) return { pushed, fatalError: null, validationError };
+      if (!isCurrent()) {
+        return { pushed, conflicts, deferred, fatalError: null, validationError };
+      }
     }
-    return { pushed, fatalError: null, validationError };
+    return { pushed, conflicts, deferred, fatalError: null, validationError };
   }
 
-  private async pushProgramAggregate(
+  private async pushSettingsOperation(
     client: SyncCloudClient,
     userId: string,
-    payload: ProgramPayload,
+    record: SyncUserState,
+    operation: SyncOperation,
     isCurrent: () => boolean
-  ): Promise<PushStep> {
-    const deletedAt = new Date(this.now()).toISOString();
-    const cancelled: PushStep = { ok: false, failure: { kind: 'cancelled' } };
-    const failed = (error: CloudErrorLike | null): PushStep => ({
-      ok: false,
-      failure: this.failureFromCloudError(error),
-    });
+  ): Promise<OpOutcome> {
+    const now = this.now();
+    const settings = this.store.getState().settings;
+    const row = buildSettingsRow(userId, settings);
+    const appliedFingerprint = fingerprintSettings(settings);
+    let conflicts = 0;
 
-    const found = await client.findProgramByClientKey(userId, payload.program.client_key);
-    if (!isCurrent()) return cancelled;
-    if (found.error) return failed(found.error);
-
-    let programId: string;
-    if (found.data) {
-      programId = found.data.id;
-      const patch: SyncProgramUpdate = {
-        client_key: payload.program.client_key,
-        name: payload.program.name,
-        position: payload.program.position,
-        deleted_at: null,
-      };
-      const update = await client.updateProgram(programId, patch);
-      if (!isCurrent()) return cancelled;
-      if (update.error) return failed(update.error);
-    } else {
-      const inserted = await client.insertProgram(payload.program);
-      if (!isCurrent()) return cancelled;
-      if (inserted.error) return failed(inserted.error);
-      if (!inserted.data?.id) return failed(null);
-      programId = inserted.data.id;
-    }
-
-    const sessionsResult = await client.listProgramSessions(programId);
-    if (!isCurrent()) return cancelled;
-    if (sessionsResult.error) return failed(sessionsResult.error);
-    const serverSessions = sessionsResult.data ?? [];
-    const claimedSessions = new Set<string>();
-    const usedSessions = new Set<string>();
-
-    for (const session of payload.sessions) {
-      const match = matchServerSession(serverSessions, session, claimedSessions);
-      let serverSessionId: string;
-      if (match) {
-        serverSessionId = match.id;
-        const patch: SyncSessionUpdate = {
-          client_key: session.clientKey,
-          name: session.name,
-          position: session.position,
-          deleted_at: null,
-        };
-        const update = await client.updateProgramSession(serverSessionId, patch);
-        if (!isCurrent()) return cancelled;
-        if (update.error) return failed(update.error);
-      } else {
-        const inserted = await client.insertProgramSession(toSessionInsert(programId, session));
-        if (!isCurrent()) return cancelled;
-        if (inserted.error) return failed(inserted.error);
-        if (!inserted.data?.id) return failed(null);
-        serverSessionId = inserted.data.id;
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const base = record.bases.settings;
+      const result = await client.pushUserSettings(row, base?.revision ?? null);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (result.error) {
+        if (isUniqueViolation(result.error)) {
+          record.bases.settings = null;
+          continue;
+        }
+        return this.failureFromCloudError(result.error);
       }
-      claimedSessions.add(serverSessionId);
-      usedSessions.add(serverSessionId);
+      if (result.data?.updated) {
+        record.bases.settings = {
+          revision: result.data.revision ?? (base?.revision ?? 0) + 1,
+          updatedAt: result.data.updated_at ?? new Date(now).toISOString(),
+        };
+        return { status: 'ok', conflicts, localFingerprint: appliedFingerprint };
+      }
 
-      const exercisesResult = await client.listProgramExercises(serverSessionId);
-      if (!isCurrent()) return cancelled;
-      if (exercisesResult.error) return failed(exercisesResult.error);
-      const serverExercises = exercisesResult.data ?? [];
-      const claimedExercises = new Set<string>();
-      const usedExercises = new Set<string>();
+      const serverResult = await client.pullUserSettings(userId, null);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (serverResult.error) return this.failureFromCloudError(serverResult.error);
+      const serverRow = serverResult.data;
+      if (!serverRow) {
+        record.bases.settings = null;
+        continue;
+      }
+      if (serverRow.deleted_at !== null) {
+        conflicts += 1;
+        const fallback = defaultAppState().settings;
+        if (fingerprintSettings(this.store.getState().settings) === appliedFingerprint) {
+          this.applyInternalState((current) =>
+            sameSettings(current.settings, fallback) ? current : { ...current, settings: fallback }
+          );
+        }
+        record.snapshot.settings = fingerprintSettings(fallback);
+        record.bases.settings = null;
+        return { status: 'ok', conflicts };
+      }
+      const serverSettings = convertServerSettings(serverRow);
+      if (!serverSettings) return { status: 'validation', error: createValidationSyncError(now) };
+      const serverBase = { revision: serverRow.revision, updatedAt: serverRow.updated_at };
+      if (sameSettings(settings, serverSettings)) {
+        record.bases.settings = serverBase;
+        record.snapshot.settings = fingerprintSettings(serverSettings);
+        return { status: 'ok', conflicts };
+      }
 
-      for (const exercise of session.exercises) {
-        const matchExercise = matchServerExercise(serverExercises, exercise, claimedExercises);
-        if (matchExercise) {
-          const patch: SyncExerciseUpdate = {
+      let localWins: boolean;
+      if (base === null) {
+        // Première synchro / adoption : le local est autoritaire.
+        localWins = true;
+      } else {
+        const serverMs = parseIsoDateMs(serverRow.updated_at) ?? -Infinity;
+        localWins = operation.updatedAt > serverMs;
+      }
+      if (localWins) {
+        if (base !== null) conflicts += 1;
+        record.bases.settings = serverBase;
+        continue;
+      }
+
+      conflicts += 1;
+      if (fingerprintSettings(this.store.getState().settings) === appliedFingerprint) {
+        this.applyInternalState((current) => ({ ...current, settings: serverSettings }));
+      }
+      record.snapshot.settings = fingerprintSettings(serverSettings);
+      record.bases.settings = serverBase;
+      return { status: 'ok', conflicts };
+    }
+    return {
+      status: 'validation',
+      error: createConflictSyncError(now, 'settings', 'settings'),
+    };
+  }
+
+  private async pushLogUpsert(
+    client: SyncCloudClient,
+    userId: string,
+    record: SyncUserState,
+    operation: SyncOperation,
+    isCurrent: () => boolean
+  ): Promise<OpOutcome> {
+    const now = this.now();
+    const log = findLogInState(this.store.getState(), operation.entityId);
+    if (!log) {
+      return { status: 'ok', conflicts: 0, localFingerprint: null };
+    }
+    const rowResult = buildWorkoutLogInsert(userId, log);
+    if (!rowResult.ok) {
+      return { status: 'validation', error: createValidationSyncError(now) };
+    }
+    const row = rowResult.value;
+    const appliedFingerprint = fingerprintLog(log);
+    const key = operation.entityId;
+    let conflicts = 0;
+
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const base = record.bases.logs[key];
+      const findResult = await client.findWorkoutLogByClientKey(userId, row.client_key);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (findResult.error) return this.failureFromCloudError(findResult.error);
+      const ref = findResult.data;
+
+      if (!ref) {
+        if (base !== undefined || record.bases.syncedLogs[key] === true) {
+          // Ligne déjà synchronisée puis supprimée (tombstone éventuellement purgé) :
+          // la suppression distante gagne, le local n'est pas recréé.
+          conflicts += 1;
+          this.applyInternalState((current) => ({
+            ...current,
+            history: current.history.filter((item) => normalizeEntityKey(item.id) !== key),
+          }));
+          delete record.snapshot.logs[key];
+          delete record.bases.logs[key];
+          delete record.bases.syncedLogs[key];
+          return { status: 'ok', conflicts };
+        }
+        const inserted = await client.insertWorkoutLog(row);
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (inserted.error) {
+          if (isUniqueViolation(inserted.error)) {
+            conflicts += 1;
+            continue;
+          }
+          return this.failureFromCloudError(inserted.error);
+        }
+        if (!inserted.data?.id) return this.failureFromCloudError(null);
+        delete record.bases.logs[key];
+        record.bases.syncedLogs[key] = true;
+        return { status: 'ok', conflicts, localFingerprint: appliedFingerprint };
+      }
+
+      if (ref.deleted_at !== null) {
+        conflicts += 1;
+        this.applyInternalState((current) => ({
+          ...current,
+          history: current.history.filter((item) => normalizeEntityKey(item.id) !== key),
+        }));
+        delete record.snapshot.logs[key];
+        delete record.bases.logs[key];
+        delete record.bases.syncedLogs[key];
+        return { status: 'ok', conflicts };
+      }
+
+      const baseMatches = base !== undefined && base.revision === ref.revision;
+      if (baseMatches && base) {
+        const update = await client.updateWorkoutLog(
+          ref.id,
+          workoutLogUpdateFromInsert(row),
+          base.revision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) return this.failureFromCloudError(update.error);
+        if (!update.data?.updated) {
+          conflicts += 1;
+          continue;
+        }
+        record.bases.logs[key] = {
+          revision: update.data.revision ?? base.revision + 1,
+          updatedAt: update.data.updated_at ?? ref.updated_at,
+        };
+        record.bases.syncedLogs[key] = true;
+        return { status: 'ok', conflicts, localFingerprint: appliedFingerprint };
+      }
+
+      if (base === undefined) {
+        const update = await client.updateWorkoutLog(
+          ref.id,
+          workoutLogUpdateFromInsert(row),
+          ref.revision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (isUniqueViolation(update.error)) {
+            conflicts += 1;
+            continue;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          conflicts += 1;
+          continue;
+        }
+        record.bases.logs[key] = {
+          revision: update.data.revision ?? ref.revision + 1,
+          updatedAt: update.data.updated_at ?? ref.updated_at,
+        };
+        record.bases.syncedLogs[key] = true;
+        return { status: 'ok', conflicts, localFingerprint: appliedFingerprint };
+      }
+
+      const serverResult = await client.getWorkoutLogByClientKey(userId, row.client_key);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (serverResult.error) return this.failureFromCloudError(serverResult.error);
+      const serverRow = serverResult.data;
+      if (!serverRow) continue;
+      if (serverRow.deleted_at !== null) {
+        conflicts += 1;
+        this.applyInternalState((current) => ({
+          ...current,
+          history: current.history.filter((item) => normalizeEntityKey(item.id) !== key),
+        }));
+        delete record.snapshot.logs[key];
+        delete record.bases.logs[key];
+        delete record.bases.syncedLogs[key];
+        return { status: 'ok', conflicts };
+      }
+      const serverMs = parseIsoDateMs(serverRow.updated_at) ?? -Infinity;
+      if (operation.updatedAt > serverMs) {
+        conflicts += 1;
+        record.bases.logs[key] = {
+          revision: serverRow.revision,
+          updatedAt: serverRow.updated_at,
+        };
+        continue;
+      }
+      const converted = convertServerWorkoutLog(serverRow);
+      if (!converted) return { status: 'validation', error: createValidationSyncError(now) };
+      conflicts += 1;
+      if (
+        fingerprintLog(
+          this.store.getState().history.find((item) => normalizeEntityKey(item.id) === key) ?? log
+        ) === appliedFingerprint
+      ) {
+        this.applyInternalState((current) => ({
+          ...current,
+          history: sortHistory([
+            ...current.history.filter((item) => normalizeEntityKey(item.id) !== key),
+            converted,
+          ]),
+        }));
+      }
+      record.snapshot.logs[key] = fingerprintLog(converted);
+      record.bases.logs[key] = {
+        revision: serverRow.revision,
+        updatedAt: serverRow.updated_at,
+      };
+      record.bases.syncedLogs[key] = true;
+      return { status: 'ok', conflicts };
+    }
+    return { status: 'validation', error: createConflictSyncError(now, 'log', operation.entityId) };
+  }
+
+  private async pushLogDelete(
+    client: SyncCloudClient,
+    userId: string,
+    record: SyncUserState,
+    operation: SyncOperation,
+    isCurrent: () => boolean
+  ): Promise<OpOutcome> {
+    const now = this.now();
+    const key = operation.entityId;
+    let conflicts = 0;
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const findResult = await client.findWorkoutLogByClientKey(userId, operation.entityId);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (findResult.error) return this.failureFromCloudError(findResult.error);
+      const ref = findResult.data;
+      if (!ref || ref.deleted_at !== null) {
+        delete record.snapshot.logs[key];
+        delete record.bases.logs[key];
+        delete record.bases.syncedLogs[key];
+        return { status: 'ok', conflicts };
+      }
+      const base = record.bases.logs[key];
+      if (base && base.revision !== ref.revision) conflicts += 1;
+      const deletedAt = new Date(this.now()).toISOString();
+      const update = await client.updateWorkoutLog(ref.id, { deleted_at: deletedAt }, ref.revision);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (update.error) return this.failureFromCloudError(update.error);
+      if (!update.data?.updated) {
+        conflicts += 1;
+        continue;
+      }
+      delete record.snapshot.logs[key];
+      delete record.bases.logs[key];
+      delete record.bases.syncedLogs[key];
+      return { status: 'ok', conflicts };
+    }
+    return { status: 'validation', error: createConflictSyncError(now, 'log', operation.entityId) };
+  }
+
+  private async pushProgramDelete(
+    client: SyncCloudClient,
+    userId: string,
+    record: SyncUserState,
+    operation: SyncOperation,
+    isCurrent: () => boolean
+  ): Promise<OpOutcome> {
+    const now = this.now();
+    const state = this.store.getState();
+    const activeOnProgram =
+      state.active !== null && normalizeEntityKey(state.active.programId) === operation.entityId;
+    if (activeOnProgram) {
+      return { status: 'ok', conflicts: 0, deferred: true };
+    }
+    let conflicts = 0;
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const findResult = await client.findProgramByClientKey(userId, operation.entityId);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (findResult.error) return this.failureFromCloudError(findResult.error);
+      const ref = findResult.data;
+      if (!ref || ref.deleted_at !== null) {
+        delete record.snapshot.programs[operation.entityId];
+        delete record.bases.programs[operation.entityId];
+        delete record.bases.syncedPrograms[operation.entityId];
+        return { status: 'ok', conflicts };
+      }
+      const base = record.bases.programs[operation.entityId];
+      if (base && base.revision !== ref.revision) conflicts += 1;
+      const deletedAt = new Date(this.now()).toISOString();
+      const update = await client.updateProgram(ref.id, { deleted_at: deletedAt }, ref.revision);
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (update.error) return this.failureFromCloudError(update.error);
+      if (!update.data?.updated) {
+        conflicts += 1;
+        continue;
+      }
+      delete record.snapshot.programs[operation.entityId];
+      delete record.bases.programs[operation.entityId];
+      delete record.bases.syncedPrograms[operation.entityId];
+      return { status: 'ok', conflicts };
+    }
+    return {
+      status: 'validation',
+      error: createConflictSyncError(now, 'program', operation.entityId),
+    };
+  }
+
+  private applyCanonicalProgram(
+    plan: ProgramReconcilePlan,
+    record: SyncUserState,
+    server: CloudProgramAggregateRow,
+    sentFingerprint: string,
+    key: string
+  ): OpOutcome {
+    const currentProgram = findProgramInState(this.store.getState(), key);
+    const currentFingerprint = currentProgram ? fingerprintProgram(currentProgram) : null;
+    const candidate: CustomProgram = {
+      id: plan.canonical.clientKey,
+      name: plan.canonical.name,
+      sessions: plan.canonical.sessions.map((session) => ({
+        id: session.clientKey,
+        name: session.name,
+        exercises: session.exercises.map((exercise) => ({
+          id: exercise.clientKey,
+          exerciseId: exercise.exercise_id,
+          sets: exercise.sets,
+          reps: exercise.reps,
+          rest: exercise.rest,
+        })),
+      })),
+      createdAt: currentProgram?.createdAt ?? parseIsoDateMs(server.created_at) ?? 0,
+      updatedAt: currentProgram?.updatedAt ?? Math.max(0, parseIsoDateMs(server.updated_at) ?? 0),
+    };
+    const parsed = customProgramSchema.safeParse(candidate);
+    if (!parsed.success) {
+      return {
+        status: 'validation',
+        error: createConflictSyncError(this.now(), 'program', key),
+      };
+    }
+    const canonical = parsed.data;
+    const canonicalFingerprint = fingerprintProgram(canonical);
+    if (currentFingerprint === sentFingerprint) {
+      const active = this.store.getState().active;
+      this.applyInternalState((current) => {
+        const programs = current.programs.slice();
+        const index = programs.findIndex((program) => normalizeEntityKey(program.id) === key);
+        if (index >= 0) programs[index] = canonical;
+        else programs.push(canonical);
+        let selectedProgramId = current.selectedProgramId;
+        let selectedProgramSessionId = current.selectedProgramSessionId;
+        if (!active) {
+          const selection = reconcileProgramSelection(
+            programs,
+            selectedProgramId,
+            selectedProgramSessionId
+          );
+          selectedProgramId = selection.selectedProgramId;
+          selectedProgramSessionId = selection.selectedProgramSessionId;
+        }
+        return {
+          ...current,
+          programs,
+          selectedProgramId,
+          selectedProgramSessionId,
+        };
+      });
+      record.snapshot.programs[key] = canonicalFingerprint;
+    } else {
+      // Une modification locale plus récente est arrivée pendant le push :
+      // le snapshot reste la version poussée, la nouvelle reste dirty.
+      record.snapshot.programs[key] = canonicalFingerprint;
+    }
+    delete record.bases.programs[key];
+    record.bases.syncedPrograms[key] = true;
+    return {
+      status: 'ok',
+      conflicts: plan.conflicts,
+      localFingerprint: undefined,
+    };
+  }
+
+  private removeLocalProgram(key: string, record: SyncUserState): void {
+    this.applyInternalState((state) => {
+      const programs = state.programs.filter(
+        (candidate) => normalizeEntityKey(candidate.id) !== key
+      );
+      const selection = reconcileProgramSelection(
+        programs,
+        state.selectedProgramId,
+        state.selectedProgramSessionId
+      );
+      return {
+        ...state,
+        programs,
+        selectedProgramId: selection.selectedProgramId,
+        selectedProgramSessionId: selection.selectedProgramSessionId,
+      };
+    });
+    delete record.snapshot.programs[key];
+    delete record.bases.programs[key];
+    delete record.bases.syncedPrograms[key];
+  }
+
+  private async pushProgramOperation(
+    client: SyncCloudClient,
+    userId: string,
+    record: SyncUserState,
+    operation: SyncOperation,
+    isCurrent: () => boolean
+  ): Promise<OpOutcome> {
+    const now = this.now();
+    const key = operation.entityId;
+    let conflicts = 0;
+
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const state = this.store.getState();
+      const programIndex = state.programs.findIndex(
+        (candidate) => normalizeEntityKey(candidate.id) === key
+      );
+      const program = programIndex >= 0 ? state.programs[programIndex] : undefined;
+      if (!program) {
+        return { status: 'ok', conflicts: 0, localFingerprint: null };
+      }
+      const payloadResult = buildProgramPayload(userId, program, programIndex);
+      if (!payloadResult.ok) {
+        return { status: 'validation', error: createValidationSyncError(now) };
+      }
+      const payload = payloadResult.value;
+      const appliedFingerprint = payload.fingerprint;
+      const active = state.active;
+      const activeOnProgram = active !== null && normalizeEntityKey(active.programId) === key;
+      const activeSessionKey = activeOnProgram ? normalizeEntityKey(active.session) : null;
+
+      const aggregateResult = await client.getProgramAggregateByClientKey(
+        userId,
+        payload.program.client_key
+      );
+      if (!isCurrent()) return { status: 'cancelled' };
+      if (aggregateResult.error) return this.failureFromCloudError(aggregateResult.error);
+      const server = aggregateResult.data;
+
+      if (!server) {
+        const wasSynced =
+          record.bases.programs[key] !== undefined || record.bases.syncedPrograms[key] === true;
+        if (wasSynced) {
+          // Programme déjà synchronisé puis supprimé (tombstone éventuellement purgé).
+          if (activeOnProgram) {
+            return { status: 'ok', conflicts: 0, deferred: true };
+          }
+          conflicts += 1;
+          this.removeLocalProgram(key, record);
+          return { status: 'ok', conflicts };
+        }
+        const inserted = await client.insertProgram(payload.program);
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (inserted.error) {
+          if (isUniqueViolation(inserted.error)) {
+            conflicts += 1;
+            continue;
+          }
+          if (isLimitViolation(inserted.error)) {
+            return {
+              status: 'validation',
+              error: createConflictSyncError(now, 'program', key),
+            };
+          }
+          return this.failureFromCloudError(inserted.error);
+        }
+        if (!inserted.data?.id) return this.failureFromCloudError(null);
+        continue;
+      }
+
+      if (server.deleted_at !== null) {
+        if (activeOnProgram) {
+          return { status: 'ok', conflicts: 0, deferred: true };
+        }
+        conflicts += 1;
+        this.removeLocalProgram(key, record);
+        return { status: 'ok', conflicts };
+      }
+
+      const plan = reconcileProgramAggregate({
+        local: payload,
+        localMutationAt: operation.updatedAt,
+        server,
+        base: record.bases.programs[key],
+        activeSessionKey,
+      });
+      if (plan.deferred) {
+        return { status: 'ok', conflicts: 0, deferred: true };
+      }
+
+      const deletedAt = new Date(this.now()).toISOString();
+      let retry = false;
+      const handleError = (error: CloudErrorLike | null): boolean => {
+        if (!error) return false;
+        if (isUniqueViolation(error) || isLimitViolation(error)) {
+          retry = true;
+          return true;
+        }
+        return false;
+      };
+
+      if (plan.deleteProgram) {
+        const update = await client.updateProgram(
+          server.id,
+          { deleted_at: deletedAt },
+          server.revision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) {
+            conflicts += 1;
+            continue;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          conflicts += 1;
+          continue;
+        }
+        conflicts += plan.conflicts;
+        this.removeLocalProgram(key, record);
+        return { status: 'ok', conflicts };
+      }
+
+      if (plan.programPatch && plan.programExpectedRevision !== null) {
+        const update = await client.updateProgram(
+          server.id,
+          plan.programPatch,
+          plan.programExpectedRevision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) continue;
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          conflicts += 1;
+          continue;
+        }
+      }
+
+      for (const deletion of plan.sessionDeletes) {
+        const update = await client.updateProgramSession(
+          deletion.id,
+          { deleted_at: deletedAt },
+          deletion.expectedRevision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          retry = true;
+          break;
+        }
+      }
+      if (retry) {
+        conflicts += 1;
+        continue;
+      }
+
+      for (const updatePlan of plan.sessionUpdates) {
+        const update = await client.updateProgramSession(
+          updatePlan.id,
+          updatePlan.patch,
+          updatePlan.expectedRevision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          retry = true;
+          break;
+        }
+      }
+      if (retry) {
+        conflicts += 1;
+        continue;
+      }
+
+      const insertedSessionIds = new Map<string, string>();
+      for (const sessionInsert of plan.sessionInserts) {
+        const inserted = await client.insertProgramSession({
+          program_id: server.id,
+          client_key: sessionInsert.clientKey,
+          name: sessionInsert.name,
+          position: sessionInsert.position,
+        });
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (inserted.error) {
+          if (handleError(inserted.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(inserted.error);
+        }
+        if (!inserted.data?.id) return this.failureFromCloudError(null);
+        insertedSessionIds.set(sessionInsert.clientKey, inserted.data.id);
+        for (const exercise of sessionInsert.exercises) {
+          const exerciseInsert = await client.insertProgramExercise({
+            session_id: inserted.data.id,
             client_key: exercise.clientKey,
             exercise_id: exercise.exercise_id,
             sets: exercise.sets,
             reps: exercise.reps,
             rest: exercise.rest,
             position: exercise.position,
-            deleted_at: null,
-          };
-          const update = await client.updateProgramExercise(matchExercise.id, patch);
-          if (!isCurrent()) return cancelled;
-          if (update.error) return failed(update.error);
-          claimedExercises.add(matchExercise.id);
-          usedExercises.add(matchExercise.id);
-        } else {
-          const inserted = await client.insertProgramExercise(
-            toExerciseInsert(serverSessionId, exercise)
-          );
-          if (!isCurrent()) return cancelled;
-          if (inserted.error) return failed(inserted.error);
-          if (!inserted.data?.id) return failed(null);
-          claimedExercises.add(inserted.data.id);
-          usedExercises.add(inserted.data.id);
+          });
+          if (!isCurrent()) return { status: 'cancelled' };
+          if (exerciseInsert.error) {
+            if (handleError(exerciseInsert.error)) {
+              retry = true;
+              break;
+            }
+            return this.failureFromCloudError(exerciseInsert.error);
+          }
+          if (!exerciseInsert.data?.id) return this.failureFromCloudError(null);
+        }
+        if (retry) break;
+      }
+      if (retry) {
+        conflicts += 1;
+        continue;
+      }
+
+      for (const deletion of plan.exerciseDeletes) {
+        const update = await client.updateProgramExercise(
+          deletion.id,
+          { deleted_at: deletedAt },
+          deletion.expectedRevision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          retry = true;
+          break;
         }
       }
-
-      for (const serverExercise of serverExercises) {
-        if (serverExercise.deleted_at !== null || usedExercises.has(serverExercise.id)) continue;
-        const update = await client.updateProgramExercise(serverExercise.id, {
-          deleted_at: deletedAt,
-        });
-        if (!isCurrent()) return cancelled;
-        if (update.error) return failed(update.error);
+      if (retry) {
+        conflicts += 1;
+        continue;
       }
-    }
 
-    for (const serverSession of serverSessions) {
-      if (serverSession.deleted_at !== null || usedSessions.has(serverSession.id)) continue;
-      const update = await client.updateProgramSession(serverSession.id, { deleted_at: deletedAt });
-      if (!isCurrent()) return cancelled;
-      if (update.error) return failed(update.error);
-    }
+      for (const updatePlan of plan.exerciseUpdates) {
+        const update = await client.updateProgramExercise(
+          updatePlan.id,
+          updatePlan.patch,
+          updatePlan.expectedRevision
+        );
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (update.error) {
+          if (handleError(update.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(update.error);
+        }
+        if (!update.data?.updated) {
+          retry = true;
+          break;
+        }
+      }
+      if (retry) {
+        conflicts += 1;
+        continue;
+      }
 
-    return { ok: true };
+      for (const insertPlan of plan.exerciseInserts) {
+        const inserted = await client.insertProgramExercise({
+          session_id: insertedSessionIds.get(insertPlan.sessionId) ?? insertPlan.sessionId,
+          client_key: insertPlan.exercise.client_key,
+          exercise_id: insertPlan.exercise.exercise_id,
+          sets: insertPlan.exercise.sets,
+          reps: insertPlan.exercise.reps,
+          rest: insertPlan.exercise.rest,
+          position: insertPlan.exercise.position,
+        });
+        if (!isCurrent()) return { status: 'cancelled' };
+        if (inserted.error) {
+          if (handleError(inserted.error)) {
+            retry = true;
+            break;
+          }
+          return this.failureFromCloudError(inserted.error);
+        }
+        if (!inserted.data?.id) return this.failureFromCloudError(null);
+      }
+      if (retry) {
+        conflicts += 1;
+        continue;
+      }
+
+      const applied = this.applyCanonicalProgram(plan, record, server, appliedFingerprint, key);
+      if (applied.status === 'ok') {
+        return { ...applied, conflicts: applied.conflicts + conflicts };
+      }
+      return applied;
+    }
+    return {
+      status: 'validation',
+      error: createConflictSyncError(now, 'program', key),
+    };
   }
 
   private async pullRemote(
@@ -1232,30 +1904,45 @@ export class SyncEngine {
   ): Promise<PullOutcome> {
     const since = record.lastPulledAt;
     const serverTimeResult = await client.getServerTime();
-    if (!isCurrent()) return { pulled: 0, error: null };
+    if (!isCurrent()) return { pulled: 0, conflicts: 0, error: null };
     let serverTime: string | null = null;
     if (serverTimeResult.error) {
       if (!isMissingFunctionError(serverTimeResult.error)) {
-        return { pulled: 0, error: createSyncError(serverTimeResult.error, this.now()) };
+        return {
+          pulled: 0,
+          conflicts: 0,
+          error: createSyncError(serverTimeResult.error, this.now()),
+        };
       }
     } else if (serverTimeResult.data) {
       serverTime = serverTimeResult.data;
     }
 
-    const settingsResult = await client.pullUserSettings(userId, since);
-    if (!isCurrent()) return { pulled: 0, error: null };
+    const sinceMs = parseIsoDateMs(since);
+    // Sans RPC d'horodatage serveur, on n'active pas la reprise complète
+    // (aucune comparaison fiable avec l'horloge cliente) : pull incrémental.
+    const referenceMs = parseIsoDateMs(serverTime);
+    const purgeRecovery =
+      since !== null &&
+      sinceMs !== null &&
+      referenceMs !== null &&
+      referenceMs - sinceMs > TOMBSTONE_RETENTION_MS;
+    const querySince = purgeRecovery ? null : since;
+
+    const settingsResult = await client.pullUserSettings(userId, querySince);
+    if (!isCurrent()) return { pulled: 0, conflicts: 0, error: null };
     if (settingsResult.error) {
-      return { pulled: 0, error: createSyncError(settingsResult.error, this.now()) };
+      return { pulled: 0, conflicts: 0, error: createSyncError(settingsResult.error, this.now()) };
     }
-    const programsResult = await client.pullPrograms(userId, since);
-    if (!isCurrent()) return { pulled: 0, error: null };
+    const programsResult = await client.pullPrograms(userId, querySince);
+    if (!isCurrent()) return { pulled: 0, conflicts: 0, error: null };
     if (programsResult.error) {
-      return { pulled: 0, error: createSyncError(programsResult.error, this.now()) };
+      return { pulled: 0, conflicts: 0, error: createSyncError(programsResult.error, this.now()) };
     }
-    const logsResult = await client.pullWorkoutLogs(userId, since);
-    if (!isCurrent()) return { pulled: 0, error: null };
+    const logsResult = await client.pullWorkoutLogs(userId, querySince);
+    if (!isCurrent()) return { pulled: 0, conflicts: 0, error: null };
     if (logsResult.error) {
-      return { pulled: 0, error: createSyncError(logsResult.error, this.now()) };
+      return { pulled: 0, conflicts: 0, error: createSyncError(logsResult.error, this.now()) };
     }
 
     const serverPrograms = programsResult.data ?? [];
@@ -1283,13 +1970,18 @@ export class SyncEngine {
       }
     }
 
-    const merge = mergeRemoteSyncData(this.store.getState(), record, {
-      settings: settingsResult.data,
-      programs: serverPrograms,
-      logs: serverLogs,
-    });
+    const merge = mergeRemoteSyncData(
+      this.store.getState(),
+      record,
+      {
+        settings: settingsResult.data,
+        programs: serverPrograms,
+        logs: serverLogs,
+      },
+      { purgeRecovery }
+    );
     if (!merge.ok) {
-      return { pulled: 0, error: createValidationSyncError(this.now()) };
+      return { pulled: 0, conflicts: 0, error: createValidationSyncError(this.now()) };
     }
     if (merge.state !== this.store.getState()) {
       this.suppressCapture = true;
@@ -1299,12 +1991,40 @@ export class SyncEngine {
         this.suppressCapture = false;
       }
     }
-    record.deferredProgramKeys = merge.deferredProgramKeys;
-    if (merge.deferredProgramKeys.length === 0) {
+    if (merge.droppedOutboxKeys.length > 0) {
+      const dropped = new Set(merge.droppedOutboxKeys);
+      record.outbox = record.outbox.filter(
+        (operation) => !dropped.has(operationKey(operation.entity, operation.entityId))
+      );
+    }
+    const previousDeferred = record.deferredProgramKeys;
+    const nextDeferred = new Set(merge.deferredProgramKeys);
+    const mergedState = this.store.getState();
+    const activeProgramKey =
+      mergedState.active !== null ? normalizeEntityKey(mergedState.active.programId) : null;
+    if (
+      activeProgramKey !== null &&
+      previousDeferred.includes(activeProgramKey) &&
+      record.outbox.some(
+        (operation) => operation.entity === 'program' && operation.entityId === activeProgramKey
+      )
+    ) {
+      // Suppression/édition locale d'un programme pendant sa séance active :
+      // le pull ne doit pas lever le verrou différé (sinon boucle de followup).
+      nextDeferred.add(activeProgramKey);
+    }
+    record.deferredProgramKeys = Array.from(nextDeferred).sort();
+    if (record.deferredProgramKeys.length === 0) {
       record.lastPulledAt = nextCursor;
     }
     record.snapshot = merge.snapshot;
-    return { pulled: merge.pulled, error: null };
+    record.bases = merge.bases;
+
+    // Purge best-effort des tombstones anciens côté serveur (RPC absente avant
+    // migration 0005 ou erreur passagère : jamais bloquante pour la synchro).
+    await client.purgeTombstones(TOMBSTONE_RETENTION_DAYS);
+    if (!isCurrent()) return { pulled: merge.pulled, conflicts: merge.conflicts, error: null };
+    return { pulled: merge.pulled, conflicts: merge.conflicts, error: null };
   }
 }
 

@@ -183,6 +183,7 @@ describe('createSupabaseSyncClient', () => {
           client_key: 'prog-1',
           name: 'Programme',
           position: 0,
+          revision: 2,
           created_at: '2026-12-26T09:00:00.000Z',
           updated_at: '2026-12-26T10:00:00.000Z',
           deleted_at: null,
@@ -192,6 +193,7 @@ describe('createSupabaseSyncClient', () => {
               client_key: 'session-1',
               name: 'Séance A',
               position: 0,
+              revision: 1,
               updated_at: '2026-12-26T10:00:00.000Z',
               deleted_at: null,
               program_exercises: [
@@ -203,6 +205,8 @@ describe('createSupabaseSyncClient', () => {
                   reps: '8',
                   rest: 120,
                   position: 0,
+                  revision: 1,
+                  updated_at: '2026-12-26T10:00:00.000Z',
                   deleted_at: null,
                 },
               ],
@@ -224,6 +228,7 @@ describe('createSupabaseSyncClient', () => {
           client_key: 'prog-1',
           name: 'Programme',
           position: 0,
+          revision: 2,
           created_at: '2026-12-26T09:00:00.000Z',
           updated_at: '2026-12-26T10:00:00.000Z',
           deleted_at: null,
@@ -233,6 +238,7 @@ describe('createSupabaseSyncClient', () => {
               client_key: 'session-1',
               name: 'Séance A',
               position: 0,
+              revision: 1,
               updated_at: '2026-12-26T10:00:00.000Z',
               deleted_at: null,
               program_exercises: [
@@ -244,6 +250,8 @@ describe('createSupabaseSyncClient', () => {
                   reps: '8',
                   rest: 120,
                   position: 0,
+                  revision: 1,
+                  updated_at: '2026-12-26T10:00:00.000Z',
                   deleted_at: null,
                 },
               ],
@@ -263,6 +271,7 @@ describe('createSupabaseSyncClient', () => {
         {
           ...logRow,
           id: 'srv-1',
+          revision: 1,
           updated_at: '2026-12-26T10:00:00.000Z',
           deleted_at: null,
         },
@@ -285,11 +294,23 @@ describe('createSupabaseSyncClient', () => {
   });
 
   it('push réglages, recherche par client_key, insert/update programmes, séances, exercices et logs', async () => {
-    const settingsBuilder = createFakeBuilder({ data: null, error: null });
+    const updatedAt = '2026-12-26T11:00:00.000Z';
+    const settingsBuilder = createFakeBuilder({
+      data: { user_id: 'user-1', revision: 1, updated_at: updatedAt },
+      error: null,
+    });
     const programsBuilder = createFakeBuilder([
-      { data: { id: 'p1', deleted_at: null }, error: null },
+      {
+        data: {
+          id: 'p1',
+          deleted_at: null,
+          revision: 2,
+          updated_at: '2026-12-26T10:00:00.000Z',
+        },
+        error: null,
+      },
       { data: { id: 'p-new' }, error: null },
-      { data: null, error: null },
+      { data: { id: 'p1', revision: 3, updated_at: updatedAt }, error: null },
     ]);
     const sessionsBuilder = createFakeBuilder([
       {
@@ -299,6 +320,7 @@ describe('createSupabaseSyncClient', () => {
             client_key: 'session-1',
             name: 'Séance A',
             position: 0,
+            revision: 1,
             updated_at: '2026-12-26T10:00:00.000Z',
             deleted_at: null,
           },
@@ -306,7 +328,7 @@ describe('createSupabaseSyncClient', () => {
         error: null,
       },
       { data: { id: 's-new' }, error: null },
-      { data: null, error: null },
+      { data: { id: 's1', revision: 2, updated_at: updatedAt }, error: null },
     ]);
     const exercisesBuilder = createFakeBuilder([
       {
@@ -319,18 +341,28 @@ describe('createSupabaseSyncClient', () => {
             reps: '8',
             rest: 90,
             position: 0,
+            revision: 1,
+            updated_at: '2026-12-26T10:00:00.000Z',
             deleted_at: null,
           },
         ],
         error: null,
       },
       { data: { id: 'e-new' }, error: null },
-      { data: null, error: null },
+      { data: { id: 'e1', revision: 2, updated_at: updatedAt }, error: null },
     ]);
     const logsBuilder = createFakeBuilder([
-      { data: { id: 'log-1', deleted_at: null }, error: null },
+      {
+        data: {
+          id: 'log-1',
+          deleted_at: null,
+          revision: 1,
+          updated_at: '2026-12-26T10:00:00.000Z',
+        },
+        error: null,
+      },
       { data: { id: 'log-new' }, error: null },
-      { data: null, error: null },
+      { data: { id: 'log-1', revision: 2, updated_at: updatedAt }, error: null },
     ]);
     const { supabase, rpc } = createFakeSupabase({
       tables: {
@@ -344,20 +376,33 @@ describe('createSupabaseSyncClient', () => {
     const client = createSupabaseSyncClient(supabase);
 
     await expect(
-      client.pushUserSettings({
-        user_id: 'user-1',
-        theme: 'dark',
-        sound: true,
-        deleted_at: null,
-      })
-    ).resolves.toEqual({ data: null, error: null });
-    expect(settingsBuilder.mocks.upsert).toHaveBeenCalledWith(
-      { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
-      { onConflict: 'user_id' }
-    );
+      client.pushUserSettings(
+        {
+          user_id: 'user-1',
+          theme: 'dark',
+          sound: true,
+          deleted_at: null,
+        },
+        null
+      )
+    ).resolves.toEqual({
+      data: { updated: true, revision: 1, updated_at: updatedAt },
+      error: null,
+    });
+    expect(settingsBuilder.mocks.insert).toHaveBeenCalledWith({
+      user_id: 'user-1',
+      theme: 'dark',
+      sound: true,
+      deleted_at: null,
+    });
 
     await expect(client.findProgramByClientKey('user-1', 'prog-1')).resolves.toEqual({
-      data: { id: 'p1', deleted_at: null },
+      data: {
+        id: 'p1',
+        deleted_at: null,
+        revision: 2,
+        updated_at: '2026-12-26T10:00:00.000Z',
+      },
       error: null,
     });
     expect(programsBuilder.mocks.eq).toHaveBeenCalledWith('client_key', 'prog-1');
@@ -367,14 +412,15 @@ describe('createSupabaseSyncClient', () => {
     await expect(
       client.insertProgram({ user_id: 'user-1', client_key: 'prog-1', name: 'P', position: 0 })
     ).resolves.toEqual({ data: { id: 'p-new' }, error: null });
-    await expect(client.updateProgram('p1', { name: 'P2', deleted_at: null })).resolves.toEqual({
-      data: null,
+    await expect(client.updateProgram('p1', { name: 'P2', deleted_at: null }, 2)).resolves.toEqual({
+      data: { updated: true, revision: 3, updated_at: updatedAt },
       error: null,
     });
     expect(programsBuilder.mocks.update).toHaveBeenCalledWith({ name: 'P2', deleted_at: null });
+    expect(programsBuilder.mocks.eq).toHaveBeenCalledWith('revision', 2);
 
     await expect(client.listProgramSessions('p1')).resolves.toMatchObject({
-      data: [{ id: 's1', client_key: 'session-1' }],
+      data: [{ id: 's1', client_key: 'session-1', revision: 1 }],
       error: null,
     });
     await expect(
@@ -386,14 +432,14 @@ describe('createSupabaseSyncClient', () => {
       })
     ).resolves.toEqual({ data: { id: 's-new' }, error: null });
     await expect(
-      client.updateProgramSession('s1', { deleted_at: '2026-12-26T10:00:00.000Z' })
+      client.updateProgramSession('s1', { deleted_at: '2026-12-26T10:00:00.000Z' }, 1)
     ).resolves.toEqual({
-      data: null,
+      data: { updated: true, revision: 2, updated_at: updatedAt },
       error: null,
     });
 
     await expect(client.listProgramExercises('s1')).resolves.toMatchObject({
-      data: [{ id: 'e1', exercise_id: 'squat', client_key: null }],
+      data: [{ id: 'e1', exercise_id: 'squat', client_key: null, revision: 1 }],
       error: null,
     });
     await expect(
@@ -407,24 +453,105 @@ describe('createSupabaseSyncClient', () => {
         position: 1,
       })
     ).resolves.toEqual({ data: { id: 'e-new' }, error: null });
-    await expect(client.updateProgramExercise('e1', { sets: 4 })).resolves.toEqual({
-      data: null,
+    await expect(client.updateProgramExercise('e1', { sets: 4 }, 1)).resolves.toEqual({
+      data: { updated: true, revision: 2, updated_at: updatedAt },
       error: null,
     });
 
     await expect(client.findWorkoutLogByClientKey('user-1', 's1')).resolves.toEqual({
-      data: { id: 'log-1', deleted_at: null },
+      data: {
+        id: 'log-1',
+        deleted_at: null,
+        revision: 1,
+        updated_at: '2026-12-26T10:00:00.000Z',
+      },
       error: null,
     });
     await expect(client.insertWorkoutLog(logRow)).resolves.toEqual({
       data: { id: 'log-new' },
       error: null,
     });
-    await expect(client.updateWorkoutLog('log-1', { deleted_at: 'x' })).resolves.toEqual({
-      data: null,
+    await expect(client.updateWorkoutLog('log-1', { deleted_at: 'x' }, 1)).resolves.toEqual({
+      data: { updated: true, revision: 2, updated_at: updatedAt },
       error: null,
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('CAS : mise à jour conditionnelle par revision, conflit 0 ligne/23505 et purge RPC', async () => {
+    const updatedAt = '2026-12-26T11:00:00.000Z';
+    const settingsUpdate = createFakeBuilder([
+      { data: null, error: null },
+      {
+        data: null,
+        error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+      },
+    ]);
+    const programsBuilder = createFakeBuilder([
+      { data: null, error: null },
+      { data: { id: 'p1', revision: 4, updated_at: updatedAt }, error: null },
+    ]);
+    const sessionsBuilder = createFakeBuilder([{ data: null, error: null }]);
+    const exercisesBuilder = createFakeBuilder([{ data: null, error: null }]);
+    const logsBuilder = createFakeBuilder([{ data: null, error: null }]);
+    const { supabase, rpc } = createFakeSupabase({
+      tables: {
+        user_settings: settingsUpdate,
+        programs: programsBuilder,
+        program_sessions: sessionsBuilder,
+        program_exercises: exercisesBuilder,
+        workout_logs: logsBuilder,
+      },
+    });
+    const client = createSupabaseSyncClient(supabase);
+
+    await expect(
+      client.pushUserSettings(
+        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
+        2
+      )
+    ).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+    expect(settingsUpdate.mocks.eq).toHaveBeenCalledWith('revision', 2);
+    await expect(
+      client.pushUserSettings(
+        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
+        null
+      )
+    ).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+
+    await expect(client.updateProgram('p1', { name: 'P' }, 3)).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+    await expect(client.updateProgram('p1', { name: 'P' }, 3)).resolves.toEqual({
+      data: { updated: true, revision: 4, updated_at: updatedAt },
+      error: null,
+    });
+    await expect(client.updateProgramSession('s1', { name: 'S' }, 1)).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+    await expect(client.updateProgramExercise('e1', { sets: 4 }, 1)).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+    await expect(client.updateWorkoutLog('l1', { skipped: 0 }, 1)).resolves.toEqual({
+      data: { updated: false, revision: null, updated_at: null },
+      error: null,
+    });
+
+    rpc.mockResolvedValueOnce({ data: 3, error: null });
+    await expect(client.purgeTombstones(30)).resolves.toEqual({
+      data: { deleted: 3 },
+      error: null,
+    });
+    expect(rpc).toHaveBeenCalledWith('soma_purge_tombstones', { p_retention_days: 30 });
   });
 
   it('normalise les erreurs PostgREST et les exceptions réseau sans rejeter', async () => {
@@ -456,7 +583,10 @@ describe('createSupabaseSyncClient', () => {
       error: { code: '42501' },
     });
     await expect(
-      client.pushUserSettings({ user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null })
+      client.pushUserSettings(
+        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
+        null
+      )
     ).resolves.toMatchObject({
       data: null,
       error: { status: 0 },

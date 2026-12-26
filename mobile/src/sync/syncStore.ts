@@ -2,12 +2,17 @@ import { asyncStorageAdapter, type StorageAdapter } from '@/storage/adapter';
 
 import {
   SYNC_STORAGE_KEY,
+  type SyncBases,
   type SyncCounters,
   type SyncEntity,
+  type SyncEntityVersion,
   type SyncErrorInfo,
   type SyncErrorKind,
+  type SyncExerciseVersion,
   type SyncOperation,
   type SyncOperationKind,
+  type SyncProgramBase,
+  type SyncSessionVersion,
   type SyncSnapshot,
   type SyncUserState,
 } from './syncTypes';
@@ -86,6 +91,94 @@ function parseSnapshot(value: unknown): SyncSnapshot | null {
   return { settings, programs, logs };
 }
 
+function parseEntityVersion(value: unknown): SyncEntityVersion | null {
+  if (!isRecord(value)) return null;
+  const revision = parseNonNegativeInt(value.revision);
+  const updatedAt = value.updatedAt;
+  if (revision === null || !isNonEmptyString(updatedAt)) return null;
+  return { revision, updatedAt };
+}
+
+function parseSessionVersion(value: unknown): SyncSessionVersion | null {
+  const base = parseEntityVersion(value);
+  if (!base || !isRecord(value)) return null;
+  if (typeof value.name !== 'string') return null;
+  const position = value.position;
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) return null;
+  return { ...base, name: value.name.trim(), position };
+}
+
+function parseExerciseVersion(value: unknown): SyncExerciseVersion | null {
+  const base = parseEntityVersion(value);
+  if (!base || !isRecord(value) || typeof value.fingerprint !== 'string') return null;
+  return { ...base, fingerprint: value.fingerprint };
+}
+
+function parseVersionMap<T>(
+  value: unknown,
+  parse: (entry: unknown) => T | null
+): Record<string, T> | null {
+  if (!isRecord(value)) return null;
+  const result: Record<string, T> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const parsed = parse(entry);
+    if (!parsed) return null;
+    result[key] = parsed;
+  }
+  return result;
+}
+
+function parseProgramBase(value: unknown): SyncProgramBase | null {
+  const base = parseEntityVersion(value);
+  if (!base || !isRecord(value)) return null;
+  if (typeof value.name !== 'string') return null;
+  const position = value.position;
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) return null;
+  const sessions = parseVersionMap(value.sessions, parseSessionVersion);
+  const exercises = parseVersionMap(value.exercises, parseExerciseVersion);
+  if (!sessions || !exercises) return null;
+  return { ...base, name: value.name.trim(), position, sessions, exercises };
+}
+
+function parseTrueMap(value: unknown): Record<string, true> | null {
+  if (!isRecord(value)) return null;
+  const result: Record<string, true> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== true) return null;
+    result[key] = true;
+  }
+  return result;
+}
+
+function parseBases(value: unknown): SyncBases {
+  const empty: SyncBases = {
+    settings: null,
+    programs: {},
+    logs: {},
+    syncedPrograms: {},
+    syncedLogs: {},
+  };
+  if (!isRecord(value)) return empty;
+  const settings =
+    value.settings === null || value.settings === undefined
+      ? null
+      : parseEntityVersion(value.settings);
+  const programs =
+    value.programs === undefined ? {} : parseVersionMap(value.programs, parseProgramBase);
+  const logs = value.logs === undefined ? {} : parseVersionMap(value.logs, parseEntityVersion);
+  if (!programs || !logs) return empty;
+  const parsedSyncedPrograms =
+    value.syncedPrograms === undefined ? null : parseTrueMap(value.syncedPrograms);
+  const parsedSyncedLogs = value.syncedLogs === undefined ? null : parseTrueMap(value.syncedLogs);
+  if (parsedSyncedPrograms === null && value.syncedPrograms !== undefined) return empty;
+  if (parsedSyncedLogs === null && value.syncedLogs !== undefined) return empty;
+  const syncedPrograms: Record<string, true> =
+    parsedSyncedPrograms ?? Object.fromEntries(Object.keys(programs).map((key) => [key, true]));
+  const syncedLogs: Record<string, true> =
+    parsedSyncedLogs ?? Object.fromEntries(Object.keys(logs).map((key) => [key, true]));
+  return { settings, programs, logs, syncedPrograms, syncedLogs };
+}
+
 function parseOperation(value: unknown): SyncOperation | null {
   if (!isRecord(value)) return null;
   if (!isEntity(value.entity) || !isOperationKind(value.kind)) return null;
@@ -121,10 +214,11 @@ function parseError(value: unknown): SyncErrorInfo | null {
 }
 
 function parseCounters(value: unknown): SyncCounters {
-  if (!isRecord(value)) return { pushed: 0, pulled: 0 };
+  if (!isRecord(value)) return { pushed: 0, pulled: 0, conflicts: 0 };
   const pushed = parseNonNegativeInt(value.pushed);
   const pulled = parseNonNegativeInt(value.pulled);
-  return { pushed: pushed ?? 0, pulled: pulled ?? 0 };
+  const conflicts = parseNonNegativeInt(value.conflicts);
+  return { pushed: pushed ?? 0, pulled: pulled ?? 0, conflicts: conflicts ?? 0 };
 }
 
 function parseUserState(key: string, value: unknown): SyncUserState | null {
@@ -142,6 +236,7 @@ function parseUserState(key: string, value: unknown): SyncUserState | null {
   const status: SyncUserState['status'] = rawStatus === 'error' ? 'error' : 'idle';
   const snapshot = parseSnapshot(value.snapshot);
   if (!snapshot) return null;
+  const bases = parseBases(value.bases);
   if (!Array.isArray(value.outbox)) return null;
   const outbox: SyncOperation[] = [];
   for (const rawOperation of value.outbox) {
@@ -189,6 +284,7 @@ function parseUserState(key: string, value: unknown): SyncUserState | null {
     baselineEpoch,
     lastPulledAt: lastPulledAt || null,
     snapshot,
+    bases,
     outbox,
     operationCounter,
     lastError: parseError(value.lastError),

@@ -359,6 +359,56 @@ describe('AccountScreen — indicateur et bouton de synchronisation', () => {
     });
   });
 
+  it('affiche le nombre de conflits résolus sans annonce supplémentaire', async () => {
+    const { engine, server } = await renderConnected();
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    await act(async () => {
+      stateStore.setState((current) => ({
+        ...current,
+        settings: { theme: 'light', sound: true },
+      }));
+    });
+    await fireEvent.press(screen.getByTestId('account-sync-button'));
+    await waitFor(() => {
+      expect(server.state.settings[0]?.theme).toBe('light');
+    });
+    await waitFor(() => {
+      expect(engine.getSnapshot().pendingCount).toBe(0);
+    });
+    expect(screen.queryByTestId('account-sync-conflicts')).toBeNull();
+
+    announce.mockClear();
+    // Modification concurrente côté serveur puis locale : conflit résolu (local gagne).
+    server.seedSettings('user-1', { theme: 'auto', sound: false });
+    await act(async () => {
+      stateStore.setState((current) => ({
+        ...current,
+        settings: { theme: 'dark', sound: true },
+      }));
+    });
+    await fireEvent.press(screen.getByTestId('account-sync-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('account-sync-conflicts')).toHaveTextContent(
+        '1 conflit arbitré lors de la dernière synchronisation'
+      );
+    });
+    expect(engine.getSnapshot().counters.conflicts).toBe(1);
+    expect(engine.getSnapshot().lastCycle.conflicts).toBe(1);
+    expect(
+      announce.mock.calls.filter(([message]) => message === 'Synchronisation terminée.')
+    ).toHaveLength(1);
+
+    // Le compteur affiché est celui du dernier cycle : il disparaît après un cycle sans conflit.
+    await fireEvent.press(screen.getByTestId('account-sync-button'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('account-sync-conflicts')).toBeNull();
+    });
+    expect(engine.getSnapshot().counters.conflicts).toBe(1);
+    expect(engine.getSnapshot().lastCycle.conflicts).toBe(0);
+  });
+
   it('n’annonce pas le succès d’un cycle automatique, seulement un succès manuel', async () => {
     const { engine, server } = await renderConnected();
     const announce = jest

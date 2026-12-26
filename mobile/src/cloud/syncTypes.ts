@@ -2,7 +2,7 @@ import type { ThemePreference } from '@/domain';
 
 import type { CloudResult, CloudSessionResult } from './types';
 
-/** Réglages envoyés à l'upsert `user_settings` (sync continue P1.4a). */
+/** Réglages envoyés à l'upsert `user_settings` (sync continue P1.4a/P1.4b). */
 export interface SyncUserSettingsRow {
   user_id: string;
   theme: ThemePreference;
@@ -25,6 +25,7 @@ export interface CloudProgramRow {
   client_key: string | null;
   name: string;
   position: number;
+  revision: number;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -38,6 +39,8 @@ export interface CloudProgramExerciseRow {
   reps: string;
   rest: number;
   position: number;
+  revision: number;
+  updated_at: string;
   deleted_at: string | null;
 }
 
@@ -46,6 +49,7 @@ export interface CloudProgramSessionRecord {
   client_key: string | null;
   name: string;
   position: number;
+  revision: number;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -73,6 +77,7 @@ export interface CloudWorkoutLogRow {
   exercises_done: number;
   exercises_total: number;
   skipped: number;
+  revision: number;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -163,10 +168,20 @@ export interface SyncWorkoutLogUpdate {
 export interface CloudEntityRef {
   id: string;
   deleted_at: string | null;
+  revision: number;
+  updated_at: string;
+}
+
+/** Résultat d'une écriture conditionnelle (CAS sur `revision`). */
+export interface SyncMutationResult {
+  /** `true` si la ligne a été écrite ; `false` si sa révision a changé (ou existe déjà). */
+  updated: boolean;
+  revision: number | null;
+  updated_at: string | null;
 }
 
 /**
- * Contrat du client Supabase utilisé par le moteur de synchronisation P1.4a.
+ * Contrat du client Supabase utilisé par le moteur de synchronisation.
  * Distinct du client P1.3 pour ne pas modifier les contrats existants ; les
  * tests injectent un faux serveur en mémoire (aucun réseau réel).
  */
@@ -184,23 +199,51 @@ export interface SyncCloudClient {
     since: string | null
   ): Promise<CloudResult<CloudProgramAggregateRow[]>>;
   pullWorkoutLogs(userId: string, since: string | null): Promise<CloudResult<CloudWorkoutLogRow[]>>;
-  pushUserSettings(row: SyncUserSettingsRow): Promise<CloudResult>;
+  pushUserSettings(
+    row: SyncUserSettingsRow,
+    expectedRevision: number | null
+  ): Promise<CloudResult<SyncMutationResult>>;
   findProgramByClientKey(
     userId: string,
     clientKey: string
   ): Promise<CloudResult<CloudEntityRef | null>>;
+  getProgramAggregateByClientKey(
+    userId: string,
+    clientKey: string
+  ): Promise<CloudResult<CloudProgramAggregateRow | null>>;
   insertProgram(row: SyncProgramInsert): Promise<CloudResult<{ id: string }>>;
-  updateProgram(id: string, patch: SyncProgramUpdate): Promise<CloudResult>;
+  updateProgram(
+    id: string,
+    patch: SyncProgramUpdate,
+    expectedRevision: number
+  ): Promise<CloudResult<SyncMutationResult>>;
   listProgramSessions(programId: string): Promise<CloudResult<CloudProgramSessionRecord[]>>;
   insertProgramSession(row: SyncSessionInsert): Promise<CloudResult<{ id: string }>>;
-  updateProgramSession(id: string, patch: SyncSessionUpdate): Promise<CloudResult>;
+  updateProgramSession(
+    id: string,
+    patch: SyncSessionUpdate,
+    expectedRevision: number
+  ): Promise<CloudResult<SyncMutationResult>>;
   listProgramExercises(sessionId: string): Promise<CloudResult<CloudProgramExerciseRow[]>>;
   insertProgramExercise(row: SyncExerciseInsert): Promise<CloudResult<{ id: string }>>;
-  updateProgramExercise(id: string, patch: SyncExerciseUpdate): Promise<CloudResult>;
+  updateProgramExercise(
+    id: string,
+    patch: SyncExerciseUpdate,
+    expectedRevision: number
+  ): Promise<CloudResult<SyncMutationResult>>;
   findWorkoutLogByClientKey(
     userId: string,
     clientKey: string
   ): Promise<CloudResult<CloudEntityRef | null>>;
+  getWorkoutLogByClientKey(
+    userId: string,
+    clientKey: string
+  ): Promise<CloudResult<CloudWorkoutLogRow | null>>;
   insertWorkoutLog(row: SyncWorkoutLogInsert): Promise<CloudResult<{ id: string }>>;
-  updateWorkoutLog(id: string, patch: SyncWorkoutLogUpdate): Promise<CloudResult>;
+  updateWorkoutLog(
+    id: string,
+    patch: SyncWorkoutLogUpdate,
+    expectedRevision: number
+  ): Promise<CloudResult<SyncMutationResult>>;
+  purgeTombstones(retentionDays: number): Promise<CloudResult<{ deleted: number }>>;
 }

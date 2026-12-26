@@ -895,6 +895,16 @@ export function AccountScreen({
                 Tes modifications sont envoyées quand la connexion revient, puis les données de ton
                 compte sont récupérées. La séance en cours reste sur cet appareil.
               </AppText>
+              {syncState.lastCycle.conflicts > 0 ? (
+                <AppText
+                  variant="footnote"
+                  color="text2"
+                  testID="account-sync-conflicts"
+                  style={{ marginTop: spacing[6], fontWeight: '600' }}>
+                  {plural(syncState.lastCycle.conflicts, 'conflit arbitré', 'conflits arbitrés')}{' '}
+                  lors de la dernière synchronisation
+                </AppText>
+              ) : null}
               <Button
                 label={syncBusy ? 'Synchronisation…' : 'Synchroniser maintenant'}
                 accessibilityLabel={
