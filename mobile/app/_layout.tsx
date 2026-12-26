@@ -7,6 +7,7 @@ import { authService } from '@/auth';
 import { retryScreenAwake, useScreenAwake } from '@/feedback';
 import { RestWatcher } from '@/player/restMonitor';
 import { stateStore } from '@/storage';
+import { syncEngine } from '@/sync';
 import { createTheme, ThemeProvider, useTheme, type ThemePreference } from '@/theme';
 
 function getThemePreference(): ThemePreference {
@@ -25,6 +26,13 @@ function RootNavigator() {
   useEffect(() => {
     setPreference(themePreference);
   }, [themePreference, setPreference]);
+
+  useEffect(() => {
+    syncEngine.start();
+    return () => {
+      syncEngine.dispose();
+    };
+  }, []);
 
   return (
     <>

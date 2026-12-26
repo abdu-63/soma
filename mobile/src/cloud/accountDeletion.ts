@@ -1,6 +1,7 @@
 import type { StorageAdapter } from '@/storage/adapter';
 import { asyncStorageAdapter } from '@/storage/adapter';
 
+import { clearSyncUserState } from '../sync/syncStore';
 import { ACCOUNT_CLOUD_ERRORS, mapCloudError } from './accountLink';
 import { defaultAccountCloudClient } from './defaultClient';
 import { clearLocalLinkRecord } from './linkStore';
@@ -45,7 +46,9 @@ export async function deleteOwnAccountOnServer(
   }
 
   if (userId) {
-    await clearLocalLinkRecord(userId, options.storage ?? asyncStorageAdapter);
+    const storage = options.storage ?? asyncStorageAdapter;
+    await clearLocalLinkRecord(userId, storage);
+    await clearSyncUserState(userId, storage);
   }
   return { ok: true };
 }

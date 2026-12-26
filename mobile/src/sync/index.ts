@@ -1,0 +1,66 @@
+export {
+  SYNC_BACKOFF_MS,
+  SYNC_DEBOUNCE_MS,
+  SyncEngine,
+  syncEngine,
+  type SyncEngineOptions,
+} from './syncEngine';
+export {
+  SYNC_ERROR_MESSAGES,
+  classifySyncError,
+  createSyncError,
+  createValidationSyncError,
+  isMissingFunctionError,
+  messageForSyncError,
+  withSyncErrorEntity,
+} from './syncErrors';
+export {
+  MAX_CLIENT_KEY_LENGTH,
+  buildLocalSyncModel,
+  buildProgramPayload,
+  buildSettingsRow,
+  buildWorkoutLogInsert,
+  convertServerProgram,
+  convertServerSettings,
+  convertServerWorkoutLog,
+  fingerprintLog,
+  fingerprintProgram,
+  fingerprintSettings,
+  normalizeEntityKey,
+  parseIsoDateMs,
+  type LocalSyncModel,
+  type MappingResult,
+  type ProgramPayload,
+  type ProgramSessionPayload,
+} from './syncMapping';
+export { mergeRemoteSyncData, type MergeRemoteResult, type RemoteSyncData } from './syncMerge';
+export { syncStatusLabel } from './syncStatus';
+export {
+  SYNC_DEVICE_STORAGE_KEY,
+  clearSyncUserState,
+  loadSyncDeviceState,
+  loadSyncUserState,
+  loadSyncUserStates,
+  parseSyncDeviceState,
+  parseSyncUserStates,
+  saveSyncDeviceState,
+  saveSyncUserState,
+  type SyncDeviceState,
+  type SyncUserStates,
+} from './syncStore';
+export {
+  EMPTY_SYNC_PUBLIC_STATE,
+  SYNC_STORAGE_KEY,
+  type SyncCounters,
+  type SyncEntity,
+  type SyncErrorInfo,
+  type SyncErrorKind,
+  type SyncOperation,
+  type SyncOperationKind,
+  type SyncPublicState,
+  type SyncRunReason,
+  type SyncRunResult,
+  type SyncSnapshot,
+  type SyncStoredStatus,
+  type SyncUserState,
+} from './syncTypes';

@@ -1,16 +1,25 @@
-# Supabase — Soma (lots P1.1 à P1.3)
+# Supabase — Soma (lots P1.1 à P1.4a)
 
 Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
 
-> **État au 26/12/2026 — P1.3 : `20261226000001` appliquée, correctif
-> `20261226000002` PRÉPARÉ, PAS ENCORE APPLIQUÉ** :
-> `migrations/20261226000002_p1_3_client_key_trim.sql` (index `client_key`
-> normalisés `btrim` + purge P4/P5 explicite de `delete_own_account()`) doit
-> être poussée sur le projet Soma `oxxdlmnhbnbvdblyafxx` via
-> `npx supabase@latest db push --remote="$DATABASE_URL" --yes` (voir section
-> « P1.3 » ci-dessous). La migration P1.1 reste celle appliquée le 25/12/2026.
+> **État au 26/12/2026 — migrations 0001 à 0004 APPLIQUÉES et vérifiées** :
+> sur le projet Soma `oxxdlmnhbnbvdblyafxx`, `20261226000001`
+> (`account_link_and_delete`), `20261226000002` (`client_key_trim`),
+> `20261226000003` (`p1_4a_sync_support`) et le correctif de revue P1.4a
+> `20261226000004` (`p1_4a_fixes` : défaut `theme='dark'`, rattrapage
+> `user_settings` auto/true/revision 1, `clock_timestamp()` + gardes
+> `is distinct from` sur les triggers de propagation) sont appliquées. Les
+> contrôles en lecture seule `tests/p1_4a_checks.sql` ont été exécutés sur la
+> base réelle le 26/12/2026 : **7 jeux de résultats, tous `OK`** (colonnes et
+> index `client_key` enfants, 0 `client_key` NULL, triggers, RPC
+> `soma_sync_server_time()` en `timestamp with time zone` réservée à
+> `authenticated`, corps `clock_timestamp()` / `is distinct from`, défaut
+> `user_settings.theme = 'dark'`). La migration P1.1 reste celle appliquée le
+> 25/12/2026. **Le build mobile P1.4a ne doit pas être utilisé sans la
+> migration 0003** (colonnes `client_key` enfants + RPC serveur), désormais
+> appliquée.
 
 > **État au 25/12/2026 — migration P1.1 APPLIQUÉE le 25/12/2026** sur le projet
 > Supabase dédié **Soma `oxxdlmnhbnbvdblyafxx`**
@@ -40,10 +49,13 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | Fichier | Rôle |
 | --- | --- |
 | `migrations/20261225000001_soma_initial_schema.sql` | Migration initiale P1.1, idempotente et transactionnelle (`begin; … commit;`) : tables, contraintes, index, triggers, fonctions, RLS, privilèges, commentaires. |
-| `migrations/20261226000001_p1_3_account_link_and_delete.sql` | Migration P1.3, idempotente et transactionnelle : colonnes `client_key` (`programs`, `workout_logs`), contraintes de format, index uniques partiels par utilisateur, RPC `delete_own_account()`. Déjà appliquée. |
-| `migrations/20261226000002_p1_3_client_key_trim.sql` | Correctif P1.3 : normalisation `btrim(client_key)`, index uniques sur `(user_id, btrim(client_key))`, redéfinition de `delete_own_account()` avec purge P4/P5 explicite. À appliquer. |
+| `migrations/20261226000001_p1_3_account_link_and_delete.sql` | Migration P1.3, idempotente et transactionnelle : colonnes `client_key` (`programs`, `workout_logs`), contraintes de format, index uniques partiels par utilisateur, RPC `delete_own_account()`. Appliquée. |
+| `migrations/20261226000002_p1_3_client_key_trim.sql` | Correctif P1.3 : normalisation `btrim(client_key)`, index uniques sur `(user_id, btrim(client_key))`, redéfinition de `delete_own_account()` avec purge P4/P5 explicite. Appliquée. |
+| `migrations/20261226000003_p1_4a_sync_support.sql` | Migration P1.4a, idempotente et transactionnelle : `client_key` sur `program_sessions`/`program_exercises` + index uniques partiels par parent, rattrapage `client_key` NULL (`programs`, `workout_logs`), triggers de propagation `updated_at` enfants → parent, RPC `soma_sync_server_time()`. **Appliquée.** |
+| `migrations/20261226000004_p1_4a_fixes.sql` | Correctifs post-revue P1.4a : défaut `user_settings.theme = 'dark'` + `handle_new_user()` + rattrapage des lignes `auto/true/revision 1` ; `set_updated_at()` et triggers de propagation en `clock_timestamp()` avec garde `is distinct from` (aucun UPDATE parent inutile). **Appliquée et vérifiée.** |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
 | `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
+| `tests/p1_4a_checks.sql` | Contrôles **en lecture seule** P1.4a (0003 + 0004) : colonnes/contraintes `client_key` des enfants, index uniques partiels par parent, absence de `client_key` NULL sur `programs`/`workout_logs`, triggers de propagation, privilèges de `soma_sync_server_time()`, corps `clock_timestamp()` / `is distinct from`, défaut `theme='dark'`, et scénario comportemental commenté (INSERT/UPDATE enfant sous RLS → parent + RPC timestamptz). |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -197,9 +209,9 @@ Migrations (idempotentes, transactionnelles, `notify pgrst, 'reload schema';`) :
 
 - `migrations/20261226000001_p1_3_account_link_and_delete.sql` (appliquée :
   colonnes `client_key`, contraintes, premiers index, RPC) ;
-- `migrations/20261226000002_p1_3_client_key_trim.sql` (correctif à appliquer :
-  normalisation `btrim`, index alignés sur `btrim(client_key)`, purge P4/P5
-  explicite dans `delete_own_account()`).
+- `migrations/20261226000002_p1_3_client_key_trim.sql` (appliquée : correctif
+  `btrim`, index alignés sur `btrim(client_key)`, purge P4/P5 explicite dans
+  `delete_own_account()`).
 
 ### Colonnes et index d'idempotence de l'import
 
@@ -275,6 +287,139 @@ Puis contrôler les lignes `20261226000001` et `20261226000002` dans
 `supabase_migrations.schema_migrations`, exécuter `tests/p1_3_checks.sql`
 (lecture seule), vérifier les colonnes/index et dérouler le test RPC ci-dessus.
 Le MCP local pointe toujours sur CinéLyon : ne pas l'utiliser pour Soma.
+
+## P1.4a — synchronisation continue offline-first (migrations 0003 et 0004 appliquées)
+
+Migrations : `migrations/20261226000003_p1_4a_sync_support.sql` (**appliquée**)
+et correctifs de revue `migrations/20261226000004_p1_4a_fixes.sql`
+(**appliquée et vérifiée** sur le projet Soma `oxxdlmnhbnbvdblyafxx`). Contenu
+idempotent et transactionnel :
+
+- **0003 (appliquée)** : `program_sessions.client_key` et
+  `program_exercises.client_key` (NULL ou `btrim` 1–64) + index uniques
+  partiels par parent (`(program_id, btrim(client_key))` et
+  `(session_id, btrim(client_key))` où `deleted_at is null`) ; rattrapage
+  `client_key = id::text` sur `programs` et `workout_logs` ; triggers
+  `trg_program_sessions_touch_program` / `trg_program_exercises_touch_session`
+  qui remontent `updated_at`/`revision` du parent ; RPC
+  `public.soma_sync_server_time()` (`returns timestamptz`, `stable`,
+  `search_path = ''`, EXECUTE `authenticated` + `service_role`).
+- **0004 (appliquée et vérifiée)** : défaut `user_settings.theme = 'dark'`
+  (colonne + `handle_new_user()`) et rattrapage des lignes jamais modifiées
+  `theme='auto', sound=true, revision=1` → `dark` (revision passée à 2) ;
+  `set_updated_at()` en `clock_timestamp()` ; triggers de propagation réécrits
+  avec `clock_timestamp()` et garde `is distinct from` sur les colonnes métier
+  (aucun UPDATE parent si la séance/exercice n'a pas réellement changé).
+
+Contrôles : `tests/p1_4a_checks.sql` exécuté en lecture seule sur la base
+réelle le 26/12/2026 → 7 jeux de résultats, tous `OK` (dont défaut
+`'dark'::text`, `anon_can_execute = false`, `authenticated_can_execute = true`,
+5 contrôles de corps `clock_timestamp()` / `is not distinct from`, 0
+`client_key` NULL). Le scénario comportemental détaillé en commentaire du
+fichier reste à rejouer manuellement sur une transaction annulée / base de
+test (les triggers de propagation ne doivent pas contourner RLS : un enfant
+appartient au même propriétaire que son parent).
+
+### Moteur mobile (`mobile/src/sync/**` + `mobile/src/cloud/sync*`)
+
+- **État persisté** : clé AsyncStorage `soma.sync.v1`, une entrée par compte
+  (`userId`) avec `status`, `lastPulledAt`, snapshot d'empreintes
+  (`settings`/`programs`/`logs`), outbox d'opérations coalescées par entité
+  (`upsert`/`delete` + `version`), compteurs, erreur classée (avec entité
+  bloquée), tentatives, `retryAt`, `deferredProgramKeys` et marqueurs de
+  baseline (`baselineOwnerId`/`baselineEpoch`). L'état local étant partagé
+  entre comptes sur l'appareil, une clé `soma.sync.device.v1` mémorise le
+  propriétaire d'appareil courant et son époque : à l'activation, si le
+  snapshot n'a pas été produit par la session/le propriétaire courant (ex.
+  A → B → A), il est **re-base** sur l'état local courant en restaurant
+  l'ancienne valeur de snapshot uniquement pour les clés présentes dans
+  l'outbox du compte. Les données créées par B ne partent donc jamais vers A,
+  et la file propre de A est préservée. Survit au kill.
+- **Détection locale** : abonnement à `stateStore` + diff snapshot ↔ empreintes
+  (`user_settings`, chaque programme personnalisé en agrégat, chaque
+  `WorkoutLog`). Aucun mutateur métier touché ; la séance active
+  (`ActiveWorkout`) et les sélections locales ne font jamais partie du modèle
+  synchronisé.
+- **Mapping** : `client_key` = id local pour `programs`, `workout_logs`,
+  `program_sessions` et `program_exercises` (trim 1–64). Le push d'un
+  programme est un agrégat idempotent (programme → séances → exercices dans
+  l'ordre) qui adopte les lignes P1.3 sans `client_key` par nom/`exercise_id`/
+  position avant de les renseigner, et marque `deleted_at` sur les lignes
+  actives disparues localement. Les suppressions locales de programme/log
+  poussent un tombstone `deleted_at` (ou un simple succès si la ligne n'existe
+  pas côté serveur).
+- **Push puis pull** : upserts idempotents ; le succès met à jour le snapshot
+  local et retire l'opération seulement si sa version n'a pas changé pendant
+  l'appel (une modification concurrente reste dans la file). Pull incrémental
+  `updated_at > lastPulledAt` pour `user_settings`, `programs` (agrégat
+  séances/exercices), `workout_logs` ; `lastPulledAt` = horodatage serveur
+  capturé avant les requêtes. **Repli sans RPC serveur** : curseur =
+  `max(updated_at) reçu - 1 ms` (re-lecture idempotente à la même
+  milliseconde), et **inchangé** si aucune ligne n'est revenue (jamais
+  d'horloge cliente qui pourrait masquer une modification distante). Premier
+  pull avec un `user_settings` serveur resté au défaut historique
+  `auto/true/revision 1` : les réglages locaux ne sont pas écrasés et sont
+  poussés au cycle suivant. Les entités locales dirty ne sont jamais
+  écrasées ; un tombstone distant retire l'entité locale si elle n'est pas
+  dirty ; la sélection est réconciliée via `reconcileProgramSelection`.
+  **Programme actif** : si un changement/tombstone distant concerne le
+  programme de la séance active et casserait cette séance, il est mémorisé
+  dans `deferredProgramKeys` et le curseur `lastPulledAt` est **clampé** (non
+  avancé) ; le pull est rejoué dès que la séance active se termine et le
+  changement est alors appliqué. La limite de 20 programmes personnalisés est
+  tronquée explicitement au merge (pas d'erreur bloquante).
+- **Déclencheurs** : démarrage si connecté, changement d'état local (debounce
+  1,5 s), retour au premier plan (`AppState active`), bouton manuel
+  « Synchroniser maintenant », rattrapage après connexion. Verrou : un seul
+  cycle à la fois ; aucun push déclenché par un pull (les écritures de pull
+  sont suppressées de la détection).
+- **Erreurs / reprise** : classification `network` (hors ligne, retry),
+  `auth` (RLS/session expirée), `server` (5xx/429 et codes schéma/DB
+  indisponible `42703`, `42P01`, `42883`, `PGRST205`), `validation`
+  (4xx/contrainte). La file n'est jamais perdue ; backoff borné 5 s / 30 s /
+  2 min ; reprise au prochain déclencheur ou au timer. Une erreur de
+  validation sur une entité n'empêche pas le pull ni les autres entités ;
+  l'entité en cause est stockée dans l'erreur (`entity`/`entityId`), aucune
+  boucle de retry/annonce automatique n'est déclenchée : **réessai manuel
+  uniquement** (les déclencheurs automatiques sont ignorés tant que l'état est
+  bloqué en validation). Les erreurs réseau/auth/serveur interrompent le cycle.
+- **Déconnexion / suppression** : la déconnexion arrête le moteur et les
+  timers, et libère le propriétaire d'appareil (`soma.sync.device.v1`) pour
+  qu'une reconnexion reparte sur une baseline saine ; l'outbox et le curseur
+  sont **conservés par utilisateur** (un autre compte ne les voit ni ne les
+  pousse) et reprennent à la reconnexion de ce compte. La suppression de
+  compte efface aussi les entrées `soma.sync.v1` de l'utilisateur (via
+  `deleteOwnAccountOnServer` et `syncEngine.resetUser`) et l'ownership
+  d'appareil associé.
+- **UI Compte** : carte Synchronisation avec libellés « Synchronisé à
+  l'instant / il y a X », « N modification(s) en attente », « Synchronisation… »,
+  « Hors ligne — N en attente », « Erreur de synchronisation » (sans
+  « — Réessayer », le bouton s'appelle « Synchroniser maintenant »), bouton
+  manuel désactivé pendant un cycle, **boutons « Importer mes données » et
+  « Supprimer mon compte » désactivés pendant un cycle**, entité bloquée
+  affichée en cas d'erreur de validation (`Élément bloqué : programme « … »`,
+  réglages, séance d'historique), annonces `AccessibilityInfo` non intrusives
+  (succès annoncé uniquement pour un cycle manuel ; erreurs une seule fois par
+  type), erreur détaillée en français. La section P1.3 « Tes données locales »
+  et la suppression de compte restent intactes.
+
+### Limites P1.4a (laissées à P1.4b)
+
+- Résolution fine des conflits concurrents deux appareils : le dirty local
+  gagne côté pull, et un push dirty écrase l'agrégat serveur (pas encore de
+  mise à jour conditionnelle par `revision`/`updated_at` de base).
+- Un changement distant d'un programme pendant que sa séance est active est
+  différé (`deferredProgramKeys`, curseur clampé) puis appliqué à la fin de la
+  séance ; un arbitrage plus fin (fusion partielle, résolution de conflit)
+  reste à P1.4b. Si l'appareil reste indéfiniment sur une séance active, le
+  curseur reste volontairement en arrière (re-lecture idempotente à chaque
+  pull).
+- Pas de purge des tombstones anciens ni de pagination explicite du pull
+  (volumes personnels attendus < limite PostgREST) ; les programmes distants
+  au-delà de la limite de 20 programmes actifs sont écartés au merge.
+- Les triggers de propagation ajoutent des UPDATE parents uniquement quand
+  l'enfant a réellement changé (garde `is distinct from` 0004, léger surcoût
+  voulu pour le curseur incrémental).
 
 ## État et ré-application
 
@@ -503,21 +648,28 @@ notify pgrst, 'reload schema';
   expiration 300–600 s, limites de débit), puis re-prebuild du dev build pour
   `expo-secure-store`. Limitation serveur plus fine par IP/compte : optionnelle
   (hook / Edge Function), non implémentée en P1.2.
-- **P1.3 — Liaison local → compte et suppression** : migrations SQL (`0001`
-  appliquée, correctif `0002` à appliquer) et module mobile `src/cloud/**`
-  livrés (import idempotent réglages/programmes/séances/exercices/logs avec
-  `client_key`, suivi local par utilisateur `soma.account.link.v1`, écran
-  Compte avec compteurs/statut/confirmation et retours dans chaque carte,
-  suppression de compte via RPC `delete_own_account()` puis purge session/état
-  local). La RPC supprime déjà `consents` et prévoit les tables P4/P5 ; **seule
-  la saisie des consentements** (écran/insertion dans `consents`, P1.5) reste à
-  venir, ainsi que la finalisation des colonnes/cascades P4/P5 dans leurs lots
-  dédiés. **Reste aussi** : appliquer `20261226000002` sur le projet Soma,
-  lancer `tests/p1_3_checks.sql` et dérouler le test RPC après application.
-- **P1.4a — Synchronisation offline-first** : outbox locale, push en upserts
-  PostgREST sous RLS (ordre programmes → séances → exercices, logs,
-  réglages), pull incrémental par `updated_at` (curseur par table ou par
-  entité), reprise réseau, séances actives exclues.
+- **P1.3 — Liaison local → compte et suppression** : migrations SQL (`0001` et
+  `0002` appliquées) et module mobile `src/cloud/**` livrés (import idempotent
+  réglages/programmes/séances/exercices/logs avec `client_key`, suivi local par
+  utilisateur `soma.account.link.v1`, écran Compte avec compteurs/statut/
+  confirmation et retours dans chaque carte, suppression de compte via RPC
+  `delete_own_account()` puis purge session/état local, purge de l'état de
+  synchronisation `soma.sync.v1` du compte supprimé). La RPC supprime déjà
+  `consents` et prévoit les tables P4/P5 ; **seule la saisie des consentements**
+  (écran/insertion dans `consents`, P1.5) reste à venir, ainsi que la
+  finalisation des colonnes/cascades P4/P5 dans leurs lots dédiés. **Reste
+  aussi** : lancer `tests/p1_3_checks.sql` et dérouler le test RPC post-
+  application si ce n'est pas déjà fait.
+- **P1.4a — Synchronisation offline-first** : livré côté mobile (moteur
+  `src/sync/**`, client `src/cloud/syncClient.ts`, UI Compte, tests Jest/RNTL
+  avec faux serveur en mémoire) et corrigé après revue (isolation par compte
+  via re-base de snapshot/propriétaire d'appareil, réglages par défaut,
+  curseur sans RPC, programme actif différé, validation bloquée manuelle,
+  boutons désactivés pendant un cycle, annonces non intrusives). Le correctif
+  `20261226000004` est appliqué et vérifié, et `tests/p1_4a_checks.sql` passe
+  en lecture seule sur la base réelle (7/7 jeux `OK`) ; **reste** seulement à
+  rejouer manuellement le scénario comportemental commenté (transaction
+  annulée / base de test).
 - **P1.4b — Conflits et tombstones** : arbitrage `revision` + `updated_at`
   (mise à jour conditionnelle ou RPC), propagation des `deleted_at`, purge des
   tombstones anciens (index partiels déjà prévus), tests deux appareils,
@@ -549,11 +701,11 @@ notify pgrst, 'reload schema';
   `(session_id, exercise_id) where deleted_at is null` (ou passer par une RPC
   `security definer` / un upsert applicatif) ; une collision de nom de séance
   entre deux appareils renverra 23505 et devra être traitée par P1.4b.
-- **Correctif `20261226000002`** : la normalisation `btrim(client_key)` puis la
-  recréation des index uniques échouent proprement (transaction annulée) si des
-  doublons de `client_key` après trim existaient déjà pour un même utilisateur ;
-  à vérifier avec `tests/p1_3_checks.sql` (0 ligne non trim attendue) avant ou
-  après application.
+- **Correctif `20261226000002`** (appliqué) : la normalisation `btrim(client_key)`
+  puis la recréation des index uniques échouent proprement (transaction
+  annulée) si des doublons de `client_key` après trim existaient déjà pour un
+  même utilisateur ; à vérifier avec `tests/p1_3_checks.sql` (0 ligne non trim
+  attendue).
 - **Conflits de nom de séance** : l'index unique partiel
   `(program_id, lower(btrim(name))) where deleted_at is null` est plus strict
   que la seule validation app (il s'applique aussi aux écritures concurrentes

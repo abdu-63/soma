@@ -116,7 +116,7 @@ export interface AccountCloudClient {
   deleteOwnAccount(): Promise<CloudResult>;
 }
 
-function normalizeError(error: unknown): CloudErrorLike | null {
+export function normalizeCloudError(error: unknown): CloudErrorLike | null {
   if (!error) return null;
   if (typeof error === 'object') {
     const record = error as Record<string, unknown>;
@@ -140,11 +140,11 @@ export function createSupabaseAccountClient(supabase: SupabaseClient): AccountCl
   ): Promise<CloudResult<T>> => {
     try {
       const { data, error } = await operation();
-      const normalized = normalizeError(error);
+      const normalized = normalizeCloudError(error);
       if (normalized) return { data: null, error: normalized };
       return { data: pick(data), error: null };
     } catch (error) {
-      return { data: null, error: normalizeError(error) ?? { message: 'Erreur réseau' } };
+      return { data: null, error: normalizeCloudError(error) ?? { message: 'Erreur réseau' } };
     }
   };
 
@@ -164,12 +164,12 @@ export function createSupabaseAccountClient(supabase: SupabaseClient): AccountCl
           const { data, error } = await supabase.auth.getSession();
           return {
             data: { session: data.session ?? null },
-            error: normalizeError(error),
+            error: normalizeCloudError(error),
           };
         } catch (error) {
           return {
             data: { session: null },
-            error: normalizeError(error) ?? { message: 'Erreur réseau' },
+            error: normalizeCloudError(error) ?? { message: 'Erreur réseau' },
           };
         }
       },

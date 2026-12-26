@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
@@ -26,6 +26,12 @@ import {
   type LocalLinkRecord,
 } from '@/cloud';
 import { stateStore } from '@/storage';
+import {
+  syncEngine as defaultSyncEngine,
+  syncStatusLabel,
+  type SyncErrorInfo,
+  type SyncEngine,
+} from '@/sync';
 import { useTheme } from '@/theme';
 import { AppText, Button, ConfirmDialog, IconButton, Screen, ScreenHeader, Surface } from '@/ui';
 
@@ -37,9 +43,12 @@ export interface AccountScreenProps {
   service?: AuthService;
   /** Service cloud injectable pour les tests ; instance partagée par défaut. */
   cloud?: AccountCloudService;
+  /** Moteur de synchronisation injectable pour les tests ; instance partagée par défaut. */
+  sync?: SyncEngine;
 }
 
 const COOLDOWN_SECONDS = 60;
+const SYNC_ACTION_ERROR = 'La synchronisation a échoué. Réessaie dans un instant.';
 
 function announce(message: string): void {
   try {
@@ -55,15 +64,30 @@ function plural(count: number, singular: string, pluralLabel: string): string {
   return `${count} ${count <= 1 ? singular : pluralLabel}`;
 }
 
+function blockedEntityLabel(error: SyncErrorInfo): string | null {
+  if (error.kind !== 'validation' || !error.entity) return null;
+  const id = error.entityId ?? 'inconnu';
+  switch (error.entity) {
+    case 'settings':
+      return 'Élément bloqué : réglages';
+    case 'program':
+      return `Élément bloqué : programme « ${id} »`;
+    case 'log':
+      return `Élément bloqué : séance d’historique « ${id} »`;
+  }
+}
+
 export function AccountScreen({
   onBack,
   service = defaultAuthService,
   cloud = defaultCloudService,
+  sync = defaultSyncEngine,
 }: AccountScreenProps = {}) {
   const { theme, setPreference } = useTheme();
   const { colors, radii, spacing } = theme;
   const authState = useAuthState(service);
   const appState = useAppState();
+  const syncState = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
 
   const [emailInput, setEmailInput] = useState('');
   const [codeInput, setCodeInput] = useState('');
@@ -87,9 +111,19 @@ export function AccountScreen({
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [syncClock, setSyncClock] = useState(() => Date.now());
+  const [syncActionError, setSyncActionError] = useState<string | null>(null);
   const emailInputRef = useRef<TextInputInstance>(null);
+  const syncAnnouncementRef = useRef<{ kind: 'ok' | 'error'; key: string } | null>(null);
 
   const cooldown = cooldownUntil > nowMs ? Math.ceil((cooldownUntil - nowMs) / 1000) : 0;
+  const syncBusy = syncState.status === 'syncing';
+  const syncStatusText = syncStatusLabel(
+    syncState,
+    Math.max(syncClock, syncState.lastSyncedAt ?? 0)
+  );
+  const blockedEntity = syncState.error ? blockedEntityLabel(syncState.error) : null;
+  const deleteDisabled = deleting || linking || syncBusy;
 
   const authEmail = authState.email ?? '';
   const linkContextMatches = linkContextEmail === authEmail;
@@ -98,7 +132,8 @@ export function AccountScreen({
     userId: linkContextMatches ? linkUserId : null,
   });
   const linkStatusText = localLinkStatusLabel(localSummary);
-  const canLink = localSummary.hasData && localSummary.status !== 'linked' && !linking && !deleting;
+  const canLink =
+    localSummary.hasData && localSummary.status !== 'linked' && !linking && !deleting && !syncBusy;
 
   useEffect(() => {
     if (cooldownUntil <= 0) return;
@@ -114,6 +149,48 @@ export function AccountScreen({
     if (focusEmailRequest === 0) return;
     emailInputRef.current?.focus();
   }, [focusEmailRequest]);
+
+  useEffect(() => {
+    if (authState.status !== 'signedIn') return;
+    const timer = setInterval(() => {
+      setSyncClock(Date.now());
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [authState.status, syncState.lastSyncedAt]);
+
+  useEffect(() => {
+    if (authState.status !== 'signedIn') {
+      syncAnnouncementRef.current = null;
+      return;
+    }
+    if (syncState.status === 'idle' && syncState.lastSyncedAt !== null) {
+      const key = `${syncState.lastSyncedAt}:${syncState.lastRunReason ?? ''}`;
+      const previous = syncAnnouncementRef.current;
+      syncAnnouncementRef.current = { kind: 'ok', key };
+      if (previous === null) return;
+      if (syncState.lastRunReason === 'manual' && previous.key !== key) {
+        announce('Synchronisation terminée.');
+      }
+      return;
+    }
+    if (syncState.status === 'error' && syncState.error) {
+      const errorKind = syncState.error.kind;
+      const previous = syncAnnouncementRef.current;
+      if (previous === null) {
+        syncAnnouncementRef.current = { kind: 'error', key: errorKind };
+        return;
+      }
+      if (previous.kind === 'error' && previous.key === errorKind) return;
+      syncAnnouncementRef.current = { kind: 'error', key: errorKind };
+      announce(syncState.error.message);
+    }
+  }, [
+    authState.status,
+    syncState.status,
+    syncState.lastSyncedAt,
+    syncState.lastRunReason,
+    syncState.error,
+  ]);
 
   useEffect(() => {
     if (authState.status !== 'signedIn') return;
@@ -276,6 +353,23 @@ export function AccountScreen({
     setLinkError(null);
     setLinkNotice(null);
     setDeleteError(null);
+    setSyncActionError(null);
+  };
+
+  const handleSyncNow = async () => {
+    if (syncBusy) return;
+    setSyncActionError(null);
+    try {
+      const result = await sync.syncNow();
+      if (!result.ok && (result.reason === 'unconfigured' || result.reason === 'noSession')) {
+        const message = result.error ?? SYNC_ACTION_ERROR;
+        setSyncActionError(message);
+        announce(message);
+      }
+    } catch {
+      setSyncActionError(SYNC_ACTION_ERROR);
+      announce(SYNC_ACTION_ERROR);
+    }
   };
 
   const handleLinkLocalData = async () => {
@@ -330,11 +424,13 @@ export function AccountScreen({
     setDeleteError(null);
     setDeleting(true);
     try {
+      const deletedUserId = linkUserId ?? (await cloud.getCurrentUserId());
       const result = await cloud.deleteOwnAccount();
       if (!result.ok) {
         showDeleteError(result.error);
         return;
       }
+      if (deletedUserId) await sync.resetUser(deletedUserId);
       await service.clearLocalSession();
       await stateStore.clear();
       setPreference('dark');
@@ -344,6 +440,7 @@ export function AccountScreen({
       setLinkError(null);
       setLinkNotice(null);
       setDeleteError(null);
+      setSyncActionError(null);
       setEmailInput('');
       setCodeInput('');
       setSentTo(null);
@@ -663,8 +760,8 @@ export function AccountScreen({
                 variant="callout"
                 color="text2"
                 style={{ marginTop: spacing[14], lineHeight: 21 }}>
-                Synchronisation, partage de programme et coach IA : bientôt disponible. En
-                attendant, tes données restent sur cet appareil et la connexion ne les modifie pas.
+                Synchronisation active sur cet appareil. Partage de programme et coach IA : bientôt
+                disponible. Tes données restent aussi stockées localement.
               </AppText>
 
               <Button
@@ -714,6 +811,104 @@ export function AccountScreen({
                   </AppText>
                 </View>
               ) : null}
+            </Surface>
+
+            <Surface
+              padding={20}
+              radius="3xl"
+              style={{ marginTop: spacing[16] }}
+              testID="account-sync">
+              <AppText
+                variant="bodyStrong"
+                accessibilityRole="header"
+                style={{ fontSize: 16, fontWeight: '700' }}>
+                Synchronisation
+              </AppText>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing[6],
+                  marginTop: spacing[10],
+                }}>
+                <AppText variant="footnote" color="text2">
+                  État
+                </AppText>
+                <AppText
+                  variant="footnote"
+                  testID="account-sync-status"
+                  accessibilityLabel={`Synchronisation : ${syncStatusText}`}
+                  color={syncState.status === 'error' ? 'danger' : 'text'}
+                  style={{ fontWeight: '700', flexShrink: 1, textAlign: 'right' }}>
+                  {syncStatusText}
+                </AppText>
+              </View>
+              {syncState.error ? (
+                <View
+                  testID="account-sync-error"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.dangerSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
+                    {syncState.error.message}
+                  </AppText>
+                  {blockedEntity ? (
+                    <AppText
+                      variant="footnote"
+                      color="danger"
+                      testID="account-sync-blocked"
+                      style={{ marginTop: spacing[6], fontWeight: '700' }}>
+                      {blockedEntity}
+                    </AppText>
+                  ) : null}
+                </View>
+              ) : null}
+              {syncActionError && !syncState.error ? (
+                <View
+                  testID="account-sync-action-error"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.dangerSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
+                    {syncActionError}
+                  </AppText>
+                </View>
+              ) : null}
+              <AppText
+                variant="footnote"
+                color="text2"
+                style={{ marginTop: spacing[10], lineHeight: 18 }}>
+                Tes modifications sont envoyées quand la connexion revient, puis les données de ton
+                compte sont récupérées. La séance en cours reste sur cet appareil.
+              </AppText>
+              <Button
+                label={syncBusy ? 'Synchronisation…' : 'Synchroniser maintenant'}
+                accessibilityLabel={
+                  syncBusy ? 'Synchronisation en cours' : 'Synchroniser maintenant'
+                }
+                accessibilityHint="Envoie tes modifications et récupère celles de ton compte"
+                onPress={() => {
+                  void handleSyncNow();
+                }}
+                disabled={syncBusy || signingOut || deleting || linking}
+                block
+                style={{ marginTop: spacing[14] }}
+                testID="account-sync-button"
+              />
             </Surface>
 
             <Surface
@@ -843,8 +1038,8 @@ export function AccountScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={deleting ? 'Suppression…' : 'Supprimer mon compte'}
-                accessibilityState={{ disabled: deleting || linking }}
-                disabled={deleting || linking}
+                accessibilityState={{ disabled: deleteDisabled }}
+                disabled={deleteDisabled}
                 onPress={() => setDeleteDialogVisible(true)}
                 testID="account-delete-button"
                 style={({ pressed }) => [
@@ -856,7 +1051,7 @@ export function AccountScreen({
                     backgroundColor: colors.dangerSoft,
                     borderColor: theme.highContrast ? colors.danger : 'transparent',
                   },
-                  (deleting || linking) && styles.disabled,
+                  deleteDisabled && styles.disabled,
                   pressed && styles.pressed,
                 ]}>
                 <AppText variant="button" color="danger" style={{ fontSize: 15 }}>

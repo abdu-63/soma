@@ -39,8 +39,30 @@ export {
   type LocalLinkRecord,
   type LocalLinkRecords,
 } from './linkStore';
+export { createSupabaseSyncClient, defaultSyncCloudClient } from './syncClient';
+export {
+  type CloudEntityRef,
+  type CloudProgramAggregateRow,
+  type CloudProgramExerciseRow,
+  type CloudProgramRow,
+  type CloudProgramSessionRecord,
+  type CloudProgramSessionRow,
+  type CloudUserSettingsRow,
+  type CloudWorkoutLogRow,
+  type SyncCloudClient,
+  type SyncExerciseInsert,
+  type SyncExerciseUpdate,
+  type SyncProgramInsert,
+  type SyncProgramUpdate,
+  type SyncSessionInsert,
+  type SyncSessionUpdate,
+  type SyncUserSettingsRow,
+  type SyncWorkoutLogInsert,
+  type SyncWorkoutLogUpdate,
+} from './syncTypes';
 export {
   createSupabaseAccountClient,
+  normalizeCloudError,
   type AccountCloudClient,
   type CloudErrorLike,
   type CloudResult,
