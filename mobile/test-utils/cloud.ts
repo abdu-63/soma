@@ -294,6 +294,8 @@ export function createFakeAccountCloud(options: CreateFakeCloudOptions = {}) {
           programs,
           workoutLogs,
           consents,
+          aiConversations: [],
+          aiMessages: [],
         },
         error: null,
       };

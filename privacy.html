@@ -211,6 +211,7 @@
         <li><strong>Historique des séances</strong> : programme, séance, dates de début et de fin, durée, nombre de séries et d’exercices réalisés.</li>
         <li><strong>Consentements</strong> : type de document, version, date d’accord, date de retrait éventuelle et URL du document.</li>
         <li><strong>Partages de programme</strong> (compte connecté avec consentement valide) : instantané figé du programme (nom, séances, identifiants d’exercices du catalogue, séries, répétitions, repos), nom du programme, hash SHA-256 du jeton de partage (le jeton en clair n’est jamais stocké côté serveur), dates de création, d’expiration et de révocation, et trace d’import par compte (identifiant du partage, date d’import). Aucune copie locale de programme n’est envoyée ; le destinataire peut ouvrir un lien sans compte, mais l’import en copie reste sur son appareil.</li>
+        <li><strong>Coach IA</strong> (compte connecté avec consentement actif uniquement) : conversations (<code>ai_conversations</code> : titre, dates, suppression) et messages (<code>ai_messages</code> : rôle <code>user</code>/<code>assistant</code>, contenu, métadonnées dont l’éventuelle proposition de séance), quotas journaliers par compte (<code>ai_usage</code>) et compteurs journaliers par empreinte HMAC-SHA256 d’adresse IP (<code>ai_ip_usage</code>, non liée au compte, l’IP en clair n’est jamais stockée). Les conversations et messages IA sont inclus dans l’export JSON du compte. Données envoyées aux fournisseurs <strong>Groq</strong> ou <strong>NVIDIA NIM</strong> via une Edge Function Supabase : ton message, un contexte borné (programme actif, noms des autres programmes, historique résumé, catalogue d’exercices) et les derniers échanges ; ni adresse e-mail, ni identifiant de compte, ni clé fournisseur.</li>
         <li><strong>Journaux techniques Supabase</strong> : connexions, requêtes et erreurs nécessaires au fonctionnement et à la sécurité du service, conservés selon la politique de Supabase.</li>
       </ul>
       <p>
@@ -249,8 +250,13 @@
               <td>Consentement explicite (art. 6.1.a RGPD) ; le retrait du consentement désactive le partage</td>
             </tr>
             <tr>
+              <td>Coach IA (compte connecté avec consentement actif)</td>
+              <td>Message, contexte borné (programme, historique résumé, catalogue), historiques de conversations, quotas journaliers</td>
+              <td>Consentement explicite (art. 6.1.a RGPD) ; retrait = refus d’accès au coach (l’historique existant reste supprimable ou supprimé avec le compte)</td>
+            </tr>
+            <tr>
               <td>Sécurité du service, prévention des abus et limitation des envois de codes</td>
-              <td>Journaux techniques, adresse e-mail, adresse IP côté hébergeur</td>
+              <td>Journaux techniques, adresse e-mail, adresse IP côté hébergeur, compteurs de quota par empreinte d’IP</td>
               <td>Intérêt légitime (art. 6.1.f RGPD)</td>
             </tr>
           </tbody>
@@ -263,8 +269,11 @@
       </p>
       <p>
         Aucun profilage publicitaire, aucune vente de données, aucun traceur analytique. Le coach IA
-        (lot P5) n’est pas encore actif ; lorsqu’il le sera, il sera réservé aux comptes consentants,
-        avec transparence sur les fournisseurs et la nature non médicale des réponses.
+        est réservé aux comptes connectés ayant un consentement actif ; il s’agit d’un assistant
+        conversationnel automatisé (transparence UE AI Act : tu dialogues avec une IA), ses réponses
+        sont informatives et ne constituent pas un avis médical, et Soma n’est pas un dispositif
+        médical. Aucun paywall ni achat intégré : les fournisseurs gratuits peuvent être saturés,
+        auquel cas l’app propose la création manuelle de séance.
       </p>
     </section>
 
@@ -328,6 +337,16 @@
               <td>Suppression du compte (cascade), suppression/purge du partage (cascade) ; la copie locale du programme n’est pas concernée</td>
             </tr>
             <tr>
+              <td><code>ai_conversations</code>, <code>ai_messages</code> (coach IA)</td>
+              <td>Tant que tu ne les supprimes pas et que ton compte existe</td>
+              <td>Suppression d’une conversation ou de tout l’historique depuis le coach (messages en cascade) ; suppression du compte (RPC <code>delete_own_account</code>, cascade)</td>
+            </tr>
+            <tr>
+              <td><code>ai_usage</code> (compteurs de quota par compte) et <code>ai_ip_usage</code> (compteurs par empreinte HMAC d’IP, non liés au compte)</td>
+              <td>Au plus 30 jours glissants (purge globale opportuniste à chaque appel des RPC de quota)</td>
+              <td>Purge globale automatique au-delà de 30 jours (y compris comptes/IP inactifs) ; <code>ai_usage</code> est aussi supprimé avec le compte, <code>ai_ip_usage</code> disparaît par la purge à 30 jours</td>
+            </tr>
+            <tr>
               <td>Journaux techniques Supabase</td>
               <td>Selon la politique de rétention de Supabase</td>
               <td>Gérée par l’hébergeur</td>
@@ -372,14 +391,14 @@
               <td>États-Unis</td>
             </tr>
             <tr>
-              <td>Groq <em>(à venir, lot P5)</em></td>
-              <td>Fournisseur du coach IA lorsque cette fonction sera activée (appels uniquement depuis une Edge Function Supabase, compte requis)</td>
-              <td>États-Unis — inactif aujourd’hui</td>
+              <td>Groq</td>
+              <td>Fournisseur prioritaire du coach IA (appels uniquement depuis une Edge Function Supabase, compte connecté avec consentement valide requis)</td>
+              <td>États-Unis (transferts encadrés)</td>
             </tr>
             <tr>
-              <td>NVIDIA NIM <em>(à venir, lot P5)</em></td>
-              <td>Second fournisseur du coach IA en cas de bascule automatique (compte requis)</td>
-              <td>États-Unis — inactif aujourd’hui</td>
+              <td>NVIDIA NIM</td>
+              <td>Second fournisseur du coach IA en cas de bascule automatique si Groq échoue, sature ou dépasse le délai (compte requis)</td>
+              <td>États-Unis (transferts encadrés)</td>
             </tr>
           </tbody>
         </table>
@@ -396,7 +415,7 @@
       <h2 id="transferts">6. Transferts hors Union européenne</h2>
       <p>
         Le projet Supabase Soma est hébergé dans une région de l’Union européenne. Certains
-        prestataires (Vercel, Expo/EAS, GitHub et, lorsque le coach IA sera actif, Groq et NVIDIA
+        prestataires (Vercel, Expo/EAS, GitHub et, lorsque tu utilises le coach IA, Groq et NVIDIA
         NIM) peuvent traiter des données aux États-Unis. Ces transferts sont encadrés par les
         clauses contractuelles types de la Commission européenne ou un mécanisme équivalent (tel
         que le Data Privacy Framework lorsque le prestataire y est certifié). Tu peux demander une
@@ -408,8 +427,9 @@
       <h2 id="droits">7. Tes droits RGPD et comment les exercer</h2>
       <p>Tu disposes des droits d’accès, de rectification, d’effacement, de portabilité, d’opposition et de limitation du traitement :</p>
       <ul>
-        <li><strong>Accès et portabilité</strong> : dans l’app mobile, Compte → Confidentialité → <strong>« Exporter mes données »</strong> produit un fichier JSON complet (données locales, et données du compte si tu es connecté : réglages, programmes, historique, consentements), à partager ou copier vers l’app Notes. Hors ligne, la partie locale est exportée et les données cloud sont signalées comme indisponibles.</li>
-        <li><strong>Effacement du compte</strong> : Compte → Zone de danger → <strong>« Supprimer mon compte »</strong> supprime côté serveur le profil, les réglages, les programmes, l’historique, les consentements, les partages émis (<code>shares</code>) et les traces d’import (<code>share_imports</code>) (RPC <code>delete_own_account</code>), puis efface la session et les données de l’appareil. Action irréversible confirmée par dialogue.</li>
+        <li><strong>Accès et portabilité</strong> : dans l’app mobile, Compte → Confidentialité → <strong>« Exporter mes données »</strong> produit un fichier JSON complet (données locales, et données du compte si tu es connecté : réglages, programmes, historique, consentements, conversations et messages du coach IA <code>ai_conversations</code>/<code>ai_messages</code>), à partager ou copier vers l’app Notes. Hors ligne, la partie locale est exportée et les données cloud sont signalées comme indisponibles.</li>
+        <li><strong>Effacement du compte</strong> : Compte → Zone de danger → <strong>« Supprimer mon compte »</strong> supprime côté serveur le profil, les réglages, les programmes, l’historique, les consentements, les partages émis (<code>shares</code>), les traces d’import (<code>share_imports</code>) et les données du coach IA (<code>ai_conversations</code>, <code>ai_messages</code>, <code>ai_usage</code>) (RPC <code>delete_own_account</code>), puis efface la session et les données de l’appareil. Action irréversible confirmée par dialogue.</li>
+        <li><strong>Historique du coach IA</strong> : dans l’écran Coach IA, supprime une conversation ou tout l’historique (les messages suivent en cascade) ; le retrait du consentement bloque l’accès au coach sans supprimer automatiquement l’historique existant.</li>
         <li><strong>Effacement local seul</strong> : Progrès → Réglages → <strong>« Effacer mes données »</strong> efface uniquement cet appareil : historique des séances, programmes personnalisés, séance en cours et traces locales d’import de partages (<code>soma.share.imports.v1</code>) ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation.</li>
         <li><strong>Retrait du consentement</strong> : Compte → Confidentialité → <strong>« Retirer mon consentement »</strong> enregistre le retrait pour toutes les versions actives (localement et côté serveur via <code>soma_revoke_consent</code> lorsque la connexion est disponible), révoque les liens de partage actifs du compte (<code>shares.revoked_at</code>, les copies déjà importées restant utilisables), déconnecte le compte sur l’appareil et suspend la synchronisation jusqu’à un nouvel accord. Un retrait effectué sur un autre appareil est détecté avant le prochain cycle de synchronisation. Tes données locales restent intactes.</li>
         <li><strong>Refus du consentement</strong> : le compte créé pour le code OTP est supprimé côté serveur si la connexion le permet, puis la session locale est effacée ; en cas d’échec ou hors ligne, un message honnête indique que le compte n’a pas pu être supprimé et qu’aucune donnée de séance n’a été envoyée.</li>
@@ -429,8 +449,52 @@
       </p>
     </section>
 
+    <section aria-labelledby="ia">
+      <h2 id="ia">9. Coach IA (intelligence artificielle)</h2>
+      <p>
+        <strong>Transparence UE AI Act</strong> : tu dialogues avec une IA (assistant
+        conversationnel automatisé), pas avec un humain. Ses réponses sont informatives, ne
+        constituent pas un avis médical et <strong>Soma n’est pas un dispositif médical</strong> :
+        en cas de douleur, blessure, malaise ou pathologie, consulte un professionnel de santé. Le
+        coach refuse les diagnostics médicaux, les prescriptions et les promesses de résultat.
+      </p>
+      <ul>
+        <li><strong>Accès</strong> : compte Supabase connecté avec consentement
+        <code>privacy_policy</code> actif uniquement (écran d’invitation à se connecter sinon ;
+        l’app reste utilisable en local). Aucune clé fournisseur n’est présente dans l’app : les
+        appels passent par une Edge Function Supabase qui garde les clés côté serveur et vérifie le
+        jeton de session et le consentement.</li>
+        <li><strong>Fournisseurs</strong> : Groq en priorité, puis NVIDIA NIM en bascule automatique
+        en cas d’erreur, de limite de débit (HTTP 429) ou de délai dépassé. Offres gratuites
+        uniquement : aucun paywall, aucun achat intégré, aucune dépense engagée ; si les deux
+        fournisseurs sont saturés, un message clair invite à réessayer plus tard ou à créer la
+        séance manuellement.</li>
+        <li><strong>Données envoyées</strong> : message de l’utilisateur, contexte borné (programme
+        actif, noms des autres programmes, historique résumé : nombre de séances, séries, dernières
+        séances ; catalogue d’exercices avec identifiants, noms et muscles) et derniers échanges de
+        la conversation. Ni e-mail, ni identifiant de compte, ni jeton, ni clé ne sont transmis aux
+        fournisseurs.</li>
+        <li><strong>Conservation et export</strong> : conversations et messages (<code>ai_conversations</code>,
+        <code>ai_messages</code>) conservés jusqu’à leur suppression dans le coach ou la suppression
+        du compte, et inclus dans l’export JSON du compte ; compteurs de quota (<code>ai_usage</code>
+        par compte, <code>ai_ip_usage</code> par empreinte HMAC d’IP non liée au compte) purgés
+        globalement au-delà de 30 jours glissants à chaque appel des RPC de quota
+        (<code>ai_usage</code> est aussi supprimé avec le compte). Les journaux de l’Edge Function
+        sont minimaux (statut, fournisseur, durée ; jamais le contenu ni les jetons).</li>
+        <li><strong>Non-entraînement et conditions</strong> : Soma n’entraîne pas de modèle propre
+        et n’envoie aucun identifiant de compte ; les conditions d’utilisation et durées de
+        rétention de Groq et NVIDIA NIM (offres gratuites) s’appliquent et doivent être revérifiées
+        avant la mise en service.</li>
+        <li><strong>Génération de séance</strong> : une proposition structurée n’est acceptée que si
+        tous ses exercices appartiennent au catalogue local et respectent les bornes (1 à 15
+        exercices, 1 à 10 séries, répétitions 1 à 30, repos 0 à 300 s, sans doublon). Elle est
+        affichée en aperçu puis préremplit le créateur de séance : rien n’est enregistré ni publié
+        automatiquement, l’utilisateur doit valider.</li>
+      </ul>
+    </section>
+
     <section aria-labelledby="contact">
-      <h2 id="contact">9. Contact et modifications</h2>
+      <h2 id="contact">10. Contact et modifications</h2>
       <p>
         Pour toute question ou exercice de tes droits : <span class="todo">[À COMPLÉTER : adresse e-mail de contact]</span>.
         Toute modification substantielle de cette politique fera l’objet d’une nouvelle version

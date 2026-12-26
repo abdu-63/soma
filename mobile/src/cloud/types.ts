@@ -10,6 +10,8 @@ export interface CloudErrorLike {
   message?: string;
   details?: string;
   hint?: string;
+  /** Corps supplémentaire éventuel (ex. quota renvoyé par l'Edge Function ai-coach). */
+  quota?: unknown;
 }
 
 export interface CloudResult<T = null> {
@@ -155,12 +157,31 @@ export interface CloudExportConsent {
   created_at: string;
 }
 
-/** Instantané complet des données du compte pour l'export RGPD (P1.5). */
+export interface CloudExportAiConversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface CloudExportAiMessage {
+  id: string;
+  conversation_id: string;
+  role: string;
+  content: string;
+  metadata: unknown;
+  created_at: string;
+}
+
+/** Instantané complet des données du compte pour l'export RGPD (P1.5 + P5). */
 export interface CloudExportData {
   settings: CloudExportSettings | null;
   programs: CloudExportProgram[];
   workoutLogs: CloudExportWorkoutLog[];
   consents: CloudExportConsent[];
+  aiConversations: CloudExportAiConversation[];
+  aiMessages: CloudExportAiMessage[];
 }
 
 export interface ExistingUserSettings {
@@ -405,6 +426,40 @@ function parseExportConsent(data: unknown): CloudExportConsent | null {
     granted_at: grantedAt,
     revoked_at: asNullableString(data.revoked_at),
     document_url: asNullableString(data.document_url),
+    created_at: createdAt,
+  };
+}
+
+function parseExportAiConversation(data: unknown): CloudExportAiConversation | null {
+  if (!isRecord(data)) return null;
+  const id = asString(data.id);
+  const title = asString(data.title);
+  const createdAt = asString(data.created_at);
+  const updatedAt = asString(data.updated_at);
+  if (!id || !title || !createdAt || !updatedAt) return null;
+  return {
+    id,
+    title,
+    created_at: createdAt,
+    updated_at: updatedAt,
+    deleted_at: asNullableString(data.deleted_at),
+  };
+}
+
+function parseExportAiMessage(data: unknown): CloudExportAiMessage | null {
+  if (!isRecord(data)) return null;
+  const id = asString(data.id);
+  const conversationId = asString(data.conversation_id);
+  const role = asString(data.role);
+  const content = asString(data.content);
+  const createdAt = asString(data.created_at);
+  if (!id || !conversationId || !role || !content || !createdAt) return null;
+  return {
+    id,
+    conversation_id: conversationId,
+    role,
+    content,
+    metadata: data.metadata ?? {},
     created_at: createdAt,
   };
 }
@@ -662,7 +717,7 @@ export function createSupabaseAccountClient(supabase: SupabaseClient): AccountCl
     },
 
     async fetchExportData(userId) {
-      const [settings, programs, logs, consents] = await Promise.all([
+      const [settings, programs, logs, consents, aiConversations, aiMessages] = await Promise.all([
         run(
           () =>
             supabase
@@ -716,8 +771,42 @@ export function createSupabaseAccountClient(supabase: SupabaseClient): AccountCl
                   .filter((item): item is CloudExportConsent => item !== null)
               : []
         ),
+        run(
+          () =>
+            supabase
+              .from('ai_conversations')
+              .select('id, title, created_at, updated_at, deleted_at')
+              .eq('user_id', userId)
+              .order('created_at', { ascending: true }),
+          (data) =>
+            Array.isArray(data)
+              ? data
+                  .map(parseExportAiConversation)
+                  .filter((item): item is CloudExportAiConversation => item !== null)
+              : []
+        ),
+        run(
+          () =>
+            supabase
+              .from('ai_messages')
+              .select('id, conversation_id, role, content, metadata, created_at')
+              .eq('user_id', userId)
+              .order('created_at', { ascending: true }),
+          (data) =>
+            Array.isArray(data)
+              ? data
+                  .map(parseExportAiMessage)
+                  .filter((item): item is CloudExportAiMessage => item !== null)
+              : []
+        ),
       ]);
-      const error = settings.error ?? programs.error ?? logs.error ?? consents.error;
+      const error =
+        settings.error ??
+        programs.error ??
+        logs.error ??
+        consents.error ??
+        aiConversations.error ??
+        aiMessages.error;
       if (error) return { data: null, error };
       return {
         data: {
@@ -725,6 +814,8 @@ export function createSupabaseAccountClient(supabase: SupabaseClient): AccountCl
           programs: programs.data ?? [],
           workoutLogs: logs.data ?? [],
           consents: consents.data ?? [],
+          aiConversations: aiConversations.data ?? [],
+          aiMessages: aiMessages.data ?? [],
         },
         error: null,
       };

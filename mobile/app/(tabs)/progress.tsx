@@ -11,6 +11,9 @@ export default function ProgresRoute() {
       onOpenPrivacy={() => {
         router.push('/privacy');
       }}
+      onOpenCoach={() => {
+        router.push('/coach');
+      }}
     />
   );
 }

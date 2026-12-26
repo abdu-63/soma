@@ -194,6 +194,8 @@ function SectionCard({ children, testID }: { children: ReactNode; testID?: strin
 export interface ProgresScreenProps {
   onOpenAccount?: () => void;
   onOpenPrivacy?: () => void;
+  /** Ouvre l'écran du coach IA (`/coach`, compte connecté + consentement). */
+  onOpenCoach?: () => void;
   /** Service injectable pour les tests ; instance partagée par défaut. */
   auth?: AuthService;
   /** Moteur de synchronisation injectable pour les tests ; instance partagée par défaut. */
@@ -203,6 +205,7 @@ export interface ProgresScreenProps {
 export function ProgresScreen({
   onOpenAccount,
   onOpenPrivacy,
+  onOpenCoach,
   auth,
   sync = defaultSyncEngine,
 }: ProgresScreenProps = {}) {
@@ -538,6 +541,34 @@ export function ProgresScreen({
               subtitleTestID="screen-awake-status"
             />
           </View>
+
+          {onOpenCoach ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Coach IA"
+              accessibilityHint="Ouvre le coach IA, réservé aux comptes connectés avec consentement"
+              onPress={() => onOpenCoach()}
+              testID="coach-settings-button"
+              style={({ pressed }) => [
+                styles.settingRow,
+                {
+                  minHeight: 48,
+                  paddingHorizontal: spacing[16],
+                  paddingVertical: spacing[14],
+                  borderTopWidth: 1,
+                  borderTopColor: colors.line,
+                  backgroundColor: pressed ? colors.surface2 : 'transparent',
+                },
+                pressed && !accessibility.reduceMotion ? styles.pressed : null,
+              ]}>
+              <SettingLabel
+                icon="chatbubbles-outline"
+                title="Coach IA"
+                subtitle="Assistant musculation · compte requis"
+              />
+              <Ionicons name="chevron-forward" size={18} color={colors.text3} accessible={false} />
+            </Pressable>
+          ) : null}
 
           <Pressable
             accessibilityRole="button"

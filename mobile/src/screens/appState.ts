@@ -4,6 +4,7 @@ import {
   addSession as addSessionOperation,
   addSessionExercises as addSessionExercisesOperation,
   createProgram as createProgramOperation,
+  createSession as createSessionOperation,
   defaultAppState,
   deleteProgram as deleteProgramOperation,
   deleteSession as deleteSessionOperation,
@@ -359,6 +360,16 @@ export function replaceCustomProgramSessionExercise(
       now
     )
   );
+}
+
+/** Crée une nouvelle séance (brouillon validé) dans un programme personnalisé. */
+export function createCustomProgramSession(
+  programId: string,
+  edited: SessionSaveInput,
+  now: number = Date.now()
+): ProgramOperationResult {
+  const current = stateStore.getState();
+  return applyProgramOperation(createSessionOperation(current.programs, programId, edited, now));
 }
 
 /** Enregistre atomiquement une séance éditée (nom + lignes) dans son programme. */

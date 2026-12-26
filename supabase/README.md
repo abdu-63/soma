@@ -5,6 +5,19 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts`, `workout.ts` et `reminders.ts`, schéma mobile v3
 étendu avec les rappels rétrocompatibles).
 
+> **État au 26/12/2026 — P5 : 0011 APPLIQUÉE, correctifs 0012 PRÉPARÉS NON
+> APPLIQUÉS, Edge Function NON déployée** : la migration
+> `20261226000011_p5_ai_coach.sql` est appliquée sur le projet Soma
+> `oxxdlmnhbnbvdblyafxx` ; les correctifs de revue
+> `20261226000012_p5_fixes.sql` (refund quota réservé à `service_role` avec
+> `p_user_id`, purge globale des quotas > 30 jours) sont **préparés et non
+> appliqués** (à pousser par le coordinateur). L'Edge Function
+> `functions/ai-coach/**` et le code mobile `/coach` sont dans le dépôt mais
+> **aucune Edge Function n'est déployée et aucune clé fournisseur n'est posée**.
+> Sur la base actuelle, `tests/p5_checks.sql` affiche les contrôles 1, 2, 3, 4,
+> 7 et 8 `OK` et les contrôles 5 et 6 `A_APPLIQUER_0012` ; après 0012 : les 8
+> contrôles `OK`. Voir la section « P5 — coach IA musculation » ci-dessous.
+>
 > **État au 26/12/2026 — migration P4 `20261226000009_p4_shares.sql` APPLIQUÉE
 > (vérifiée par `tests/p4_checks.sql` : contrôles 1, 2, 3, 5, 6, 7 `OK`) ;
 > correctifs de revue `20261226000010_p4_fixes.sql` PRÉPARÉS, NON APPLIQUÉS** :
@@ -129,7 +142,10 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | `tests/p1_4b_checks.sql` | Contrôles **en lecture seule** P1.4b (0005) : signature/retour, `security definer` + `search_path` vide + corps de purge, privilèges `anon`/`authenticated`/`service_role`, index de purge/unicité et triggers de révision attendus, scénario comportemental commenté. |
 | `tests/p1_5_checks.sql` | Contrôles **en lecture seule** P1.5 (0006 + 0007) : colonne `revoked_at`, signatures/`security definer`/`search_path` (`proconfig`)/privilèges des RPC `soma_accept_consent` et `soma_revoke_consent`, corps upsert + retrait, portée multi-versions de l'accord (0007) et du retrait sans version, policies append-only et privilèges de `consents`, scénario comportemental commenté. |
 | `tests/p3_checks.sql` | Contrôles **en lecture seule** P3 (0008) : colonnes/type/nullabilité/défauts des rappels sur `user_settings`, 6 contraintes, valeurs par défaut sur lignes existantes, RLS et privilèges `user_settings`, triggers `updated_at`/`revision`, périmètre réel des contraintes (bornes/format/cohérence) et contrôle documenté des règles métier validées côté mobile uniquement (doublons/ordre des jours, A/B du préréglé, fuseau IANA, existence programme/séance) ; 7 contrôles `OK` attendus. |
-| `tests/p4_checks.sql` | Contrôles **en lecture seule** P4 (0009 + 0010) en 8 contrôles robustes avant application (`to_regclass`/`to_regprocedure`, messages `A_APPLIQUER_0009` / `A_APPLIQUER_0010`) : colonnes, contraintes, index, RLS durcie et grants (0010), signatures/privilèges/corps des RPC 0009, correctifs 0010 (validation, plafond 50, retrait consentement, purge) ; sur la base 0009 seule : 6 `OK` + 2 `A_APPLIQUER_0010`, après 0010 : 8 `OK` + scénario comportemental commenté. |
+| `migrations/20261226000011_p5_ai_coach.sql` | Migration **P5 APPLIQUÉE**, idempotente et transactionnelle : tables `ai_conversations`, `ai_messages`, `ai_usage`, `ai_ip_usage`, index, trigger `updated_at`, RLS (lecture propriétaire, suppression de ses conversations, écritures IA via l'Edge Function `service_role`), RPC `soma_ai_consume_quota` / `soma_ai_refund_quota()` / `soma_ai_consume_ip_quota`, `delete_own_account()` redéfinie pour purger `ai_*`, `notify pgrst`. |
+| `migrations/20261226000012_p5_fixes.sql` | Correctifs de revue P5 **PRÉPARÉS, NON APPLIQUÉS**, idempotents et transactionnels : suppression de l'ancienne `soma_ai_refund_quota()` appelable par `authenticated`, nouvelle `soma_ai_refund_quota(p_user_id uuid)` `security definer` EXECUTE `service_role` uniquement ; purge **globale** des compteurs `ai_usage` / `ai_ip_usage` de plus de 30 jours dans `soma_ai_consume_quota` et `soma_ai_consume_ip_quota` ; `notify pgrst`. |
+| `tests/p5_checks.sql` | Contrôles **en lecture seule** P5 (0011 + 0012) en 8 contrôles robustes : sur la base 0011 seule, contrôles 1, 2, 3, 4, 7, 8 `OK` et 5, 6 `A_APPLIQUER_0012` ; après 0012, 8 `OK`. Vérifie colonnes, contraintes/FK cascade, index, RLS/grants, signatures/`security definer`/`search_path`/privilèges (refund `p_user_id` EXECUTE `service_role` seul, absence de l'ancienne surcharge), corps des RPC (UTC, plafond, purge globale 30 jours, refund par compte), trigger `updated_at`, purge `ai_*` dans `delete_own_account()` + scénario comportemental commenté. |
+| `functions/ai-coach/**` | Edge Function Deno/TypeScript du coach IA (P5) : JWT Supabase + consentement `privacy_policy` `v1-2026-12-26`, quotas 20 msg/jour/compte + 60 req/jour/IP hachée, Groq puis bascule NVIDIA NIM, sortie JSON stricte Zod (proposition de séance catalogue/bornes/doublons), anti-injection, CORS, journalisation minimale. Voir `functions/ai-coach/README.md` pour le déploiement et les secrets. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -151,7 +167,7 @@ uniquement ce que les policies autorisent ; `service_role` : tout, bypass RLS).
 Hors périmètre de cette migration (elles auront leurs propres migrations) :
 
 - **P4.1a** : `shares`, `share_imports` ;
-- **P5.1 / P5.2b** : `ai_conversations`, `ai_messages` ;
+- **P5.1 / P5.2b** : `ai_conversations`, `ai_messages`, `ai_usage`, `ai_ip_usage` (migration `20261226000011_p5_ai_coach.sql` appliquée, correctifs `0012` préparés non appliqués) ;
 - la **séance active** (`ActiveWorkout`) reste locale sur l'appareil et n'est
   jamais stockée côté serveur ;
 - le **catalogue d'exercices** reste embarqué dans l'app (P2.1) : seule la
@@ -809,6 +825,11 @@ supabase migration up
   clé `sb_publishable_…`). Jamais de clé `service_role` / secret dans l'app.
   Voir `mobile/.env.example`.
 - **`.env.example`** (racine et `mobile/`) : placeholders uniquement, versionnés.
+  Il documente aussi les **noms** des secrets Edge Function du coach IA
+  (`GROQ_API_KEY`, `NVIDIA_NIM_API_KEY`, `GROQ_MODEL`, `NVIDIA_NIM_MODEL`
+  et `AI_IP_HASH_SECRET` optionnels) sans aucune valeur : ils se posent
+  uniquement via
+  `npx supabase@latest secrets set ... --project-ref oxxdlmnhbnbvdblyafxx`.
 - **`.vercelignore`** (racine) : exclut `.env` et `.env.*` du déploiement Vercel
   de la PWA.
 
@@ -1023,6 +1044,191 @@ notify pgrst, 'reload schema';
   migration P3 `0008`), avec `tests/p1_5_checks.sql` et `tests/p3_checks.sql` à
   rejouer en lecture seule. Renseigner aussi les placeholders
   `[À COMPLÉTER : …]` (éditeur, e-mail de contact) dans les deux pages HTML.
+
+## P5 — coach IA musculation (0011 appliquée, 0012 préparée, Edge Function non déployée)
+
+Décisions actées : fournisseurs **Groq** (prioritaire) puis **NVIDIA NIM**
+(bascule automatique), offres gratuites uniquement, appelés **uniquement depuis
+l'Edge Function Supabase `ai-coach`** qui garde les clés côté serveur
+(`GROQ_API_KEY`, `NVIDIA_NIM_API_KEY` en secrets Edge Function ; aucune clé
+dans l'app ni dans le dépôt). Coach réservé aux comptes connectés avec
+consentement actif `privacy_policy` `v1-2026-12-26` (aligné P1.5/P4). Aucune
+dépense, aucun paywall, aucun IAP.
+
+### Migration `20261226000011_p5_ai_coach.sql` (APPLIQUÉE) et correctifs `20261226000012_p5_fixes.sql` (PRÉPARÉS, NON APPLIQUÉS)
+
+- **Tables** : `ai_conversations` (`id`, `user_id` → `auth.users` cascade,
+  `title` 1–80, `created_at`, `updated_at`, `deleted_at` tombstone), `ai_messages`
+  (`id`, `conversation_id` → `ai_conversations` cascade, `user_id`, `role`
+  `user`/`assistant`, `content` 1–8000, `metadata` jsonb objet ≤ 8 Ko pour la
+  proposition de séance structurée, `created_at`), `ai_usage` (PK
+  `(user_id, usage_date)`, `message_count`), `ai_ip_usage` (PK
+  `(ip_hash, usage_date)` où `ip_hash` = empreinte HMAC-SHA256 hex 64,
+  `request_count`).
+- **RLS / privilèges** : `anon` aucun accès ; `authenticated` : SELECT sur ses
+  conversations/messages/quota et DELETE sur ses conversations uniquement
+  (messages en cascade), aucune écriture directe (les insertions passent par
+  l'Edge Function avec `service_role` après vérification JWT + consentement +
+  quota) ; `service_role` : tout. Trigger `trg_ai_conversations_updated_at`
+  (`set_updated_at()`).
+- **RPC** (`security definer`, `search_path = ''`) :
+  - `soma_ai_consume_quota(p_limit integer default 20)` → jsonb
+    `{allowed, used, limit, remaining, date, reset_at}` : `auth.uid()`, jour
+    UTC, incrément atomique plafonné (`message_count < v_limit`), bornes 1–100,
+    purge **globale** (0012) `delete from public.ai_usage where usage_date <
+    v_day - 30` (index `ai_usage_usage_date_idx`). EXECUTE `authenticated` +
+    `service_role`.
+  - `soma_ai_refund_quota(p_user_id uuid)` (0012 ; remplace l'ancienne
+    surcharge `soma_ai_refund_quota()` qui était appelable par `authenticated`
+    et permettait de contourner le quota) → jsonb `{used, date}` : décrémente
+    (jamais < 0) le quota du jour du compte `p_user_id` ; `p_user_id` requis
+    (SQLSTATE `22023`). **EXECUTE `service_role` uniquement** (`revoke all ...
+    from public, anon, authenticated`), appelée par l'Edge Function après échec
+    de tous les fournisseurs.
+  - `soma_ai_consume_ip_quota(p_ip_hash text, p_limit integer default 60)` →
+    jsonb `{allowed, used, limit, date}` : empreinte HMAC-SHA256 hex 64
+    validée, borne 1–1000, purge **globale** (0012) `delete from
+    public.ai_ip_usage where usage_date < v_day - 30` (index
+    `ai_ip_usage_usage_date_idx`). EXECUTE **`service_role` uniquement**.
+- **Suppression RGPD / conservation** : `delete_own_account()` est redéfinie
+  (0011) pour purger explicitement `ai_messages` (par `user_id` ou via les
+  conversations de l'utilisateur), `ai_conversations`, `ai_usage`, en plus des
+  tables P1/P4, avant `auth.users`. `ai_ip_usage` n'est pas liée au compte
+  (empreinte HMAC) et est purgée **globalement** au-delà de 30 jours glissants
+  par la RPC de quota IP (0012) ; `ai_usage` est purgé globalement au-delà de
+  30 jours et supprimé avec le compte. Les conversations/messages IA sont
+  inclus dans l'export JSON du compte (`fetchExportData`, RLS propriétaire).
+- **Contrôles** : `tests/p5_checks.sql` (8 contrôles en lecture seule) affiche
+  `A_APPLIQUER_0011` avant 0011 ; sur la base actuelle (0011 appliquée, 0012
+  non appliquée) les contrôles 1, 2, 3, 4, 7, 8 sont `OK` et 5, 6 affichent
+  `A_APPLIQUER_0012` ; après 0012 + rejeu idempotent, les 8 sont `OK`. Le
+  scénario comportemental (isolation A/B, refus des écritures directes, 21e
+  message `quota_exceeded`, remboursement `service_role` seul, quota IP, purge
+  globale 30 jours, `delete_own_account`) est commenté en tête du fichier.
+
+### Edge Function `ai-coach` (code prêt, NON déployée)
+
+Détail complet dans `functions/ai-coach/README.md`. Points clés :
+
+- `POST /functions/v1/ai-coach`, JWT Supabase vérifié (vérification JWT de la
+  plateforme conservée : **jamais** `--no-verify-jwt`) puis `auth.getUser`,
+  consentement `consents` actif vérifié, quota compte (20/jour) + quota IP
+  secondaire (60/24 h UTC, empreinte **HMAC-SHA256** de l'IP avec
+  `AI_IP_HASH_SECRET` ou à défaut la clé service_role ; IP lue via
+  `cf-connecting-ip` / `x-real-ip` / **dernier** maillon `x-forwarded-for`),
+  corps ≤ 24 Ko, message ≤ 2000, contexte borné, réponse ≤ 4000, `max_tokens`
+  900, historique limité à 8 messages.
+- Groq → NVIDIA NIM : bascule sur erreur HTTP (dont 429), timeout 15 s, réseau
+  ou sortie JSON inexploitable. Si les deux échouent : HTTP 503
+  `provider_unavailable`, quota remboursé via
+  `serviceClient.rpc('soma_ai_refund_quota', { p_user_id })` (`{ error }`
+  contrôlé, `refund_failed` journalisé, une nouvelle tentative), repli UI vers
+  la création manuelle.
+- Codes d'erreur : `invalid_request` (400/405/413), `unauthorized` (401),
+  `consent_required` (403), `conversation_not_found` (404), `quota_exceeded`
+  (429 + `quota`), `rate_limited` (429 + `retryAfterSec` jusqu'à minuit UTC),
+  `provider_unavailable` (503), `server_error` (500).
+- Anti-injection : données utilisateur encadrées (`<donnees_utilisateur>`,
+  `<message_utilisateur>`, `<echange_precedent>`), délimiteurs neutralisés,
+  consigne système explicite, sortie JSON stricte validée Zod (serveur) puis
+  Zod + catalogue local (app). Proposition de séance : `type:
+  'program_session_proposal'`, `name`, `exercises[{exerciseId, sets, reps,
+  rest}]`, IDs du catalogue uniquement, 1–15 exercices, 1–10 séries, reps 1–30,
+  repos 0–300, doublons refusés.
+- Journalisation minimale (statut, fournisseur, bascule, durée, présence de
+  proposition) : jamais contenu, e-mail, `user_id`, IP, jetons ni clés.
+- CAPTCHA Turnstile/hCaptcha : **non implémenté** (pas de widget dans l'app) ;
+  mitigations : OTP Auth rate-limité, JWT + consentement, quotas compte/IP
+  (limite IP secondaire/best-effort, le quota par compte restant la barrière
+  principale). À ajouter si des comptes jetables abusent du service.
+- **Tests Edge comportementaux** (`providers_test.ts`, `schemas_test.ts`,
+  `prompt_test.ts`, mock `globalThis.fetch`) : gate documenté dans
+  `functions/ai-coach/README.md` (`deno check`, `deno lint`, `deno test
+  --allow-env`) — non exécuté ici car `deno` n'est pas installé sur le poste ;
+  les fichiers sont vérifiés par lecture statique et par les contrôles de
+  conformité mobile.
+- **Déploiement (par le coordinateur, jamais par un agent)** :
+
+```bash
+npx supabase@latest secrets set \
+  GROQ_API_KEY=... NVIDIA_NIM_API_KEY=... \
+  --project-ref oxxdlmnhbnbvdblyafxx
+# optionnels : GROQ_MODEL, NVIDIA_NIM_MODEL, AI_IP_HASH_SECRET
+npx supabase@latest functions deploy ai-coach \
+  --project-ref oxxdlmnhbnbvdblyafxx
+```
+
+  (`GROQ_MODEL` / `NVIDIA_NIM_MODEL` / `AI_IP_HASH_SECRET` optionnels ;
+  `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` sont injectés
+  automatiquement par Supabase.) Appliquer d'abord la migration 0012 via
+  `db push`. Rien n'a été déployé ni appelé par l'agent : aucune clé fournisseur
+  n'est présente dans le dépôt, dans `mobile/.env` ni dans la base.
+- **Conditions fournisseurs** : offres gratuites Groq / NVIDIA NIM, quotas et
+  disponibilité susceptibles de changer ; Soma n'entraîne pas de modèle propre
+  et n'envoie aucun identifiant de compte (contexte pseudonymisé) ; les
+  conditions d'utilisation et durées de rétention de Groq et NVIDIA NIM
+  s'appliquent et doivent être revérifiées avant la mise en service. La
+  politique publiée (`privacy.html` section 9 « Coach IA ») et `PrivacyScreen`
+  nomment les fournisseurs, les données envoyées, les durées de conservation
+  (`ai_conversations`/`ai_messages` supprimés manuellement ou avec le compte et
+  inclus dans l'export JSON ; `ai_usage`/`ai_ip_usage` purgés globalement à
+  30 jours, `ai_usage` aussi avec le compte), la transparence UE AI Act et
+  « pas un dispositif médical ».
+
+### Côté mobile P5
+
+- `mobile/src/cloud/coachClient.ts` : `functions.invoke('ai-coach')` + lectures
+  RLS paginées (`ai_conversations` par pages de 50, `ai_messages` 100 derniers
+  remis dans l'ordre chronologique, `ai_usage`), suppression d'une conversation
+  ou de tout l'historique (`deleteAllConversations`), erreurs normalisées avec
+  code/statut/quota (`conversation_not_found` inclus) ; l'export RGPD
+  (`fetchExportData`) inclut `ai_conversations` et `ai_messages`.
+- `mobile/src/coach/**` : `CoachService` (porte compte + consentement local,
+  quotas avec rafraîchissement au changement de jour UTC, envoi, historique,
+  suppression), `buildCoachContext` (contexte borné sans identité), validation
+  Zod des propositions (`proposal.ts`), brouillon transitoire
+  (`creatorDraft.ts`).
+- Écran `/coach` (`CoachScreen`) accessible depuis Progrès → Réglages → « Coach
+  IA » et depuis l'en-tête de Séances ; sans compte : invitation à se
+  connecter ; sans consentement : renvoi vers Compte ; avertissement santé/AI
+  Act visible ; quota « X messages restants aujourd'hui » ; historique
+  supprimable (confirmation obligatoire par conversation et pour tout
+  l'historique, lignes désactivées pendant la requête) ; défilement
+  automatique vers le dernier message et champ de saisie fixe hors du
+  `ScrollView` (clavier géré par `KeyboardAvoidingView`) ; erreurs/quota/hors
+  ligne avec repli « Créer ma séance manuellement » ; conversation supprimée
+  ailleurs (`conversation_not_found`) → repart en nouvelle conversation en
+  conservant le texte saisi.
+- Proposition de séance : aperçu puis « Ouvrir dans le créateur » →
+  `/session/new` préremplit `SessionEditorScreen` (nouvelle séance dans un
+  programme personnalisé choisi) ; **jamais de sauvegarde automatique**, la
+  création n'a lieu qu'au clic « Enregistrer » (`createSession` du domaine,
+  validation commune avec `saveSession`).
+- Suppression de compte : la RPC `delete_own_account` (0011) purge les tables
+  `ai_*` (`ai_conversations`, `ai_messages`, `ai_usage`) ; l'historique n'est
+  pas stocké localement sur l'appareil ; `ai_ip_usage` (empreinte HMAC non liée
+  au compte) est purgée globalement à 30 jours.
+
+### Ce qui reste avant mise en service P5
+
+1. Pousser la migration 0012 (`20261226000012_p5_fixes.sql`, 0011 déjà
+   appliquée) sur le projet Soma `oxxdlmnhbnbvdblyafxx`
+   (`npx supabase@latest db push --remote="$DATABASE_URL" --yes`), puis rejouer
+   `tests/p5_checks.sql` (attendu : 8 `OK`, contrôles 5 et 6 passant de
+   `A_APPLIQUER_0012` à `OK`) et le scénario commenté.
+2. Exécuter le gate Deno de l'Edge Function (`deno check`, `deno lint`, `deno
+   test --allow-env`) puis créer les clés gratuites Groq et NVIDIA NIM, poser
+   les secrets (`GROQ_API_KEY`, `NVIDIA_NIM_API_KEY`, optionnels `GROQ_MODEL`,
+   `NVIDIA_NIM_MODEL`, `AI_IP_HASH_SECRET`) et déployer `ai-coach` (commandes
+   ci-dessus). Aucune valeur secrète n'est versionnée.
+3. Tester en réel sur appareil : consentement, envoi, proposition de séance →
+   créateur, quota (21e message), panne/bascule fournisseur (couper la clé Groq),
+   hors ligne, suppression de conversation confirmée et de compte (`ai_*`
+   purgées), export JSON incluant les conversations IA.
+4. Relire les conditions des fournisseurs (rétention, entraînement) et
+   renseigner les placeholders `[À COMPLÉTER]` de `privacy.html` /
+   `mentions-legales.html`.
+5. Optionnel : brancher un CAPTCHA (Turnstile/hCaptcha) si abus constatés.
 
 ## Écarts et risques connus
 

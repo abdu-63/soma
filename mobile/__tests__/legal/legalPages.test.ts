@@ -320,6 +320,8 @@ describe('construction et réimport de l’export de données', () => {
             created_at: '2026-12-26T10:00:00.000Z',
           },
         ],
+        aiConversations: [],
+        aiMessages: [],
       },
     });
     expect(payload.account).toEqual({ signedIn: true, email: 'alice@example.fr' });

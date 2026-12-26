@@ -50,6 +50,8 @@ export interface SeancesScreenProps {
   onStart?: (sessionId: string) => void;
   /** Ouvre la liste des programmes prédéfini et personnalisés. */
   onOpenPrograms?: () => void;
+  /** Ouvre le coach IA (`/coach`, compte connecté + consentement). */
+  onOpenCoach?: () => void;
 }
 
 interface DetailState {
@@ -94,7 +96,7 @@ function buildHomeStats(history: readonly WorkoutLog[], now: number = Date.now()
   return { weekDone, activityWeeks, setsLast7Days };
 }
 
-export function SeancesScreen({ onStart, onOpenPrograms }: SeancesScreenProps = {}) {
+export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesScreenProps = {}) {
   const { theme, accessibility } = useTheme();
   const { colors, radii, spacing } = theme;
   const state = useAppState();
@@ -191,24 +193,59 @@ export function SeancesScreen({ onStart, onOpenPrograms }: SeancesScreenProps = 
               Séances
             </AppText>
           </View>
-          {onOpenPrograms ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Programmes"
-              accessibilityHint="Ouvre la liste des programmes prédéfini et personnalisés"
-              onPress={onOpenPrograms}
-              testID="open-programs-button"
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.roundButton,
-                {
-                  backgroundColor: pressed ? colors.surface2 : colors.surface,
-                  borderColor: theme.highContrast ? colors.lineStrong : colors.line,
-                },
-                pressed && (accessibility.reduceMotion ? styles.pressedReduced : styles.pressed),
-              ]}>
-              <Ionicons name="albums-outline" size={22} color={colors.text} accessible={false} />
-            </Pressable>
+          {onOpenPrograms || onOpenCoach ? (
+            <View style={styles.headerActions}>
+              {onOpenCoach ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Coach IA"
+                  accessibilityHint="Ouvre le coach IA, réservé aux comptes connectés avec consentement"
+                  onPress={onOpenCoach}
+                  testID="open-coach-button"
+                  hitSlop={6}
+                  style={({ pressed }) => [
+                    styles.roundButton,
+                    {
+                      backgroundColor: pressed ? colors.surface2 : colors.surface,
+                      borderColor: theme.highContrast ? colors.lineStrong : colors.line,
+                    },
+                    pressed &&
+                      (accessibility.reduceMotion ? styles.pressedReduced : styles.pressed),
+                  ]}>
+                  <Ionicons
+                    name="chatbubbles-outline"
+                    size={21}
+                    color={colors.text}
+                    accessible={false}
+                  />
+                </Pressable>
+              ) : null}
+              {onOpenPrograms ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Programmes"
+                  accessibilityHint="Ouvre la liste des programmes prédéfini et personnalisés"
+                  onPress={onOpenPrograms}
+                  testID="open-programs-button"
+                  hitSlop={6}
+                  style={({ pressed }) => [
+                    styles.roundButton,
+                    {
+                      backgroundColor: pressed ? colors.surface2 : colors.surface,
+                      borderColor: theme.highContrast ? colors.lineStrong : colors.line,
+                    },
+                    pressed &&
+                      (accessibility.reduceMotion ? styles.pressedReduced : styles.pressed),
+                  ]}>
+                  <Ionicons
+                    name="albums-outline"
+                    size={22}
+                    color={colors.text}
+                    accessible={false}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
 
@@ -618,6 +655,11 @@ const styles = StyleSheet.create({
   headerCopy: {
     flex: 1,
     minWidth: 0,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   roundButton: {
     flexShrink: 0,

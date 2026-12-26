@@ -26,7 +26,12 @@ import {
   validateExerciseSets,
   validateSessionName,
 } from '@/domain';
-import type { CustomProgramExercise, CustomProgramSession, Exercise } from '@/domain';
+import type {
+  CustomProgramExercise,
+  CustomProgramSession,
+  Exercise,
+  SessionSaveInput,
+} from '@/domain';
 import { showToast, useToastMessage } from '@/player/notices';
 import { useTheme } from '@/theme';
 import {
@@ -40,12 +45,17 @@ import {
   Toast,
 } from '@/ui';
 
-import { saveCustomProgramSession, useAppState } from './appState';
+import { createCustomProgramSession, saveCustomProgramSession, useAppState } from './appState';
 import { ExercisePickerSheet } from './ExercisePickerSheet';
 
 export interface SessionEditorScreenProps {
   programId: string;
   sessionId: string;
+  /**
+   * Brouillon de nouvelle séance (proposition du coach IA P5) : préremplit
+   * l'éditeur sans rien enregistrer tant que l'utilisateur ne valide pas.
+   */
+  initialDraft?: SessionSaveInput | null;
   /** Ferme l'écran après enregistrement ou abandon. */
   onClose?: () => void;
 }
@@ -73,6 +83,19 @@ function toDraft(session: CustomProgramSession): DraftSession {
   return {
     name: session.name,
     exercises: session.exercises.map((exercise) => ({
+      id: exercise.id,
+      exerciseId: exercise.exerciseId,
+      sets: String(exercise.sets),
+      reps: exercise.reps,
+      rest: String(exercise.rest),
+    })),
+  };
+}
+
+function fromSaveInput(input: SessionSaveInput): DraftSession {
+  return {
+    name: input.name,
+    exercises: input.exercises.map((exercise) => ({
       id: exercise.id,
       exerciseId: exercise.exerciseId,
       sets: String(exercise.sets),
@@ -524,19 +547,29 @@ function ExerciseRowCard({
 }
 
 /** Écran d'édition d'une séance personnalisée : nom, exercices, séries, reps et repos. */
-export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEditorScreenProps) {
+export function SessionEditorScreen({
+  programId,
+  sessionId,
+  initialDraft,
+  onClose,
+}: SessionEditorScreenProps) {
   const { theme, accessibility } = useTheme();
   const { colors, radii, spacing } = theme;
   const state = useAppState();
   const toastMessage = useToastMessage();
   const program = state.programs.find((candidate) => candidate.id === programId) ?? null;
   const session = program?.sessions.find((candidate) => candidate.id === sessionId) ?? null;
-  const [draft, setDraft] = useState<DraftSession | null>(() =>
-    session ? toDraft(session) : null
-  );
-  const [baselineDraft, setBaselineDraft] = useState<DraftSession | null>(() =>
-    session ? toDraft(session) : null
-  );
+  const creating =
+    program !== null && session === null && initialDraft !== undefined && initialDraft !== null;
+  const initialDraftState = creating
+    ? initialDraft
+      ? fromSaveInput(initialDraft)
+      : null
+    : session
+      ? toDraft(session)
+      : null;
+  const [draft, setDraft] = useState<DraftSession | null>(() => initialDraftState);
+  const [baselineDraft, setBaselineDraft] = useState<DraftSession | null>(() => initialDraftState);
   const [nameTouched, setNameTouched] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -557,11 +590,11 @@ export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEd
   const rowOffsets = useRef(new Map<string, number>());
   const cardsContainerY = useRef(0);
   const pickerWasOpen = useRef(false);
-  const canEdit = program !== null && session !== null && draft !== null;
+  const canEdit = program !== null && (session !== null || creating) && draft !== null;
   const dirty = draft !== null && baselineDraft !== null && !draftEquals(draft, baselineDraft);
   const nameError =
     draft !== null && program !== null
-      ? sessionNameError(draft.name, program.sessions, sessionId)
+      ? sessionNameError(draft.name, program.sessions, creating ? '' : sessionId)
       : null;
 
   useEffect(() => {
@@ -736,9 +769,9 @@ export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEd
   };
 
   const handleSave = (): boolean => {
-    if (!draft || !program || !session) return false;
+    if (!draft || !program || (!session && !creating)) return false;
     setNameTouched(true);
-    const nextNameError = sessionNameError(draft.name, program.sessions, sessionId);
+    const nextNameError = sessionNameError(draft.name, program.sessions, creating ? '' : sessionId);
     if (nextNameError) {
       setSubmitError(nextNameError);
       nameInputRef.current?.focus();
@@ -784,10 +817,15 @@ export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEd
       });
     }
 
-    const result = saveCustomProgramSession(programId, sessionId, {
-      name: validatedName.name,
-      exercises,
-    });
+    const result = creating
+      ? createCustomProgramSession(programId, {
+          name: validatedName.name,
+          exercises,
+        })
+      : saveCustomProgramSession(programId, sessionId, {
+          name: validatedName.name,
+          exercises,
+        });
     if (!result.ok) {
       setSubmitError(result.error);
       announce(result.error);
@@ -853,7 +891,7 @@ export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEd
     );
   }
 
-  if (!program || !session || !draft) {
+  if (!program || (!session && !creating) || !draft) {
     return (
       <>
         <Screen testID="screen-session-editor">
@@ -916,7 +954,11 @@ export function SessionEditorScreen({ programId, sessionId, onClose }: SessionEd
             testID="save-session-button"
           />
         </View>
-        <ScreenHeader eyebrow={program.name} title="Modifier la séance" icon="create-outline" />
+        <ScreenHeader
+          eyebrow={program.name}
+          title={creating ? 'Nouvelle séance' : 'Modifier la séance'}
+          icon={creating ? 'sparkles-outline' : 'create-outline'}
+        />
 
         <View style={{ marginTop: spacing[14], paddingHorizontal: spacing[4] }}>
           <AppText variant="subhead" color="text2" style={{ marginBottom: spacing[4] }}>

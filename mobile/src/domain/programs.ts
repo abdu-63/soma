@@ -782,6 +782,101 @@ export function replaceSessionExercise(
   return commitSession(programs, location, { ...location.session, exercises }, now);
 }
 
+type SessionExercisesValidation =
+  { ok: true; exercises: CustomProgramExercise[] } | { ok: false; error: string };
+
+/** Validation commune des lignes d'une séance (bornes, catalogue, doublons). */
+function validateSessionExercises(
+  edited: SessionSaveInput,
+  catalog: readonly Exercise[]
+): SessionExercisesValidation {
+  if (!edited || !Array.isArray(edited.exercises)) {
+    return { ok: false, error: PROGRAM_ERRORS.sessionExerciseInvalidId };
+  }
+  if (edited.exercises.length > MAX_EXERCISES_PER_SESSION) {
+    return { ok: false, error: PROGRAM_ERRORS.maxExercises };
+  }
+  const seenIds = new Set<string>();
+  const seenExerciseIds = new Set<string>();
+  const normalized: CustomProgramExercise[] = [];
+  for (const row of edited.exercises) {
+    if (!row || typeof row !== 'object') {
+      return { ok: false, error: PROGRAM_ERRORS.sessionExerciseInvalidId };
+    }
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    if (!id || id.length > 64) {
+      return { ok: false, error: PROGRAM_ERRORS.sessionExerciseInvalidId };
+    }
+    if (seenIds.has(id)) {
+      return { ok: false, error: PROGRAM_ERRORS.sessionExerciseIdDuplicate };
+    }
+    seenIds.add(id);
+    if (typeof row.exerciseId !== 'string' || !findCatalogExercise(row.exerciseId, catalog)) {
+      return { ok: false, error: PROGRAM_ERRORS.exerciseCatalogNotFound };
+    }
+    if (seenExerciseIds.has(row.exerciseId)) {
+      return { ok: false, error: PROGRAM_ERRORS.exerciseAlreadyInSession };
+    }
+    seenExerciseIds.add(row.exerciseId);
+    const sets = validateExerciseSets(row.sets);
+    if (!sets.ok) return { ok: false, error: sets.error };
+    const reps = validateExerciseReps(row.reps);
+    if (!reps.ok) return { ok: false, error: reps.error };
+    const rest = validateExerciseRest(row.rest);
+    if (!rest.ok) return { ok: false, error: rest.error };
+    normalized.push({
+      id,
+      exerciseId: row.exerciseId,
+      sets: sets.sets,
+      reps: reps.reps,
+      rest: rest.rest,
+    });
+  }
+  return { ok: true, exercises: normalized };
+}
+
+/**
+ * Crée une nouvelle séance dans un programme personnalisé à partir d'un
+ * brouillon (ex. proposition du coach IA) en validant nom unique, catalogue,
+ * bornes et doublons. N'enregistre rien tant que l'utilisateur ne valide pas.
+ */
+export function createSession(
+  programs: readonly CustomProgram[],
+  programId: string,
+  edited: SessionSaveInput,
+  now: number = Date.now(),
+  catalog: readonly Exercise[] = CATALOG
+): ProgramOperationResult {
+  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  const programIndex = programs.findIndex((program) => program.id === programId);
+  if (programIndex < 0) return fail(PROGRAM_ERRORS.programNotFound);
+  const current = programs[programIndex];
+  if (!current) return fail(PROGRAM_ERRORS.programNotFound);
+  if (current.sessions.length >= MAX_SESSIONS_PER_PROGRAM) {
+    return fail(PROGRAM_ERRORS.maxSessions);
+  }
+  const validatedName = validateSessionName(edited?.name);
+  if (!validatedName.ok) return fail(validatedName.error);
+  const needle = validatedName.name.trim().toLowerCase();
+  if (current.sessions.some((session) => session.name.trim().toLowerCase() === needle)) {
+    return fail(PROGRAM_ERRORS.sessionNameDuplicate);
+  }
+  const validatedExercises = validateSessionExercises(edited, catalog);
+  if (!validatedExercises.ok) return fail(validatedExercises.error);
+  const session: CustomProgramSession = {
+    id: nextSessionId(current.sessions),
+    name: validatedName.name,
+    exercises: validatedExercises.exercises,
+  };
+  const updated: CustomProgram = {
+    ...current,
+    sessions: [...current.sessions, session],
+    updatedAt: now,
+  };
+  const next = programs.map((program, position) => (position === programIndex ? updated : program));
+  return succeed(next, updated);
+}
+
 /** Enregistre une séance éditée (nom + lignes) en validant toutes les bornes et le catalogue. */
 export function saveSession(
   programs: readonly CustomProgram[],
@@ -799,48 +894,12 @@ export function saveSession(
   if (hasDuplicateSessionName(location.program, sessionId, validatedName.name)) {
     return fail(PROGRAM_ERRORS.sessionNameDuplicate);
   }
-  if (!edited || !Array.isArray(edited.exercises)) {
-    return fail(PROGRAM_ERRORS.sessionExerciseInvalidId);
-  }
-  if (edited.exercises.length > MAX_EXERCISES_PER_SESSION) {
-    return fail(PROGRAM_ERRORS.maxExercises);
-  }
-  const seenIds = new Set<string>();
-  const seenExerciseIds = new Set<string>();
-  const normalized: CustomProgramExercise[] = [];
-  for (const row of edited.exercises) {
-    if (!row || typeof row !== 'object') {
-      return fail(PROGRAM_ERRORS.sessionExerciseInvalidId);
-    }
-    const id = typeof row.id === 'string' ? row.id.trim() : '';
-    if (!id || id.length > 64) return fail(PROGRAM_ERRORS.sessionExerciseInvalidId);
-    if (seenIds.has(id)) return fail(PROGRAM_ERRORS.sessionExerciseIdDuplicate);
-    seenIds.add(id);
-    if (typeof row.exerciseId !== 'string' || !findCatalogExercise(row.exerciseId, catalog)) {
-      return fail(PROGRAM_ERRORS.exerciseCatalogNotFound);
-    }
-    if (seenExerciseIds.has(row.exerciseId)) {
-      return fail(PROGRAM_ERRORS.exerciseAlreadyInSession);
-    }
-    seenExerciseIds.add(row.exerciseId);
-    const sets = validateExerciseSets(row.sets);
-    if (!sets.ok) return fail(sets.error);
-    const reps = validateExerciseReps(row.reps);
-    if (!reps.ok) return fail(reps.error);
-    const rest = validateExerciseRest(row.rest);
-    if (!rest.ok) return fail(rest.error);
-    normalized.push({
-      id,
-      exerciseId: row.exerciseId,
-      sets: sets.sets,
-      reps: reps.reps,
-      rest: rest.rest,
-    });
-  }
+  const validatedExercises = validateSessionExercises(edited, catalog);
+  if (!validatedExercises.ok) return fail(validatedExercises.error);
   const nextSession: CustomProgramSession = {
     id: location.session.id,
     name: validatedName.name,
-    exercises: normalized,
+    exercises: validatedExercises.exercises,
   };
   if (sessionsEqual(location.session, nextSession)) {
     return succeed([...programs], location.program);

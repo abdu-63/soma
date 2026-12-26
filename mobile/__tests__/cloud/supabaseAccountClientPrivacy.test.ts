@@ -271,12 +271,39 @@ describe('createSupabaseAccountClient — P1.5 consentements et export', () => {
       ],
       error: null,
     });
+    const aiConversationsBuilder = createFakeBuilder({
+      data: [
+        {
+          id: 'conv-1',
+          title: 'Conseil squat',
+          created_at: '2026-12-26T10:00:00.000Z',
+          updated_at: '2026-12-26T10:05:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      error: null,
+    });
+    const aiMessagesBuilder = createFakeBuilder({
+      data: [
+        {
+          id: 'msg-1',
+          conversation_id: 'conv-1',
+          role: 'assistant',
+          content: 'Réponse du coach',
+          metadata: { proposal: null },
+          created_at: '2026-12-26T10:01:00.000Z',
+        },
+      ],
+      error: null,
+    });
     const { supabase, from } = createFakeSupabase({
       tables: {
         user_settings: settingsBuilder,
         programs: programsBuilder,
         workout_logs: logsBuilder,
         consents: consentsBuilder,
+        ai_conversations: aiConversationsBuilder,
+        ai_messages: aiMessagesBuilder,
       },
     });
     const client = createSupabaseAccountClient(supabase);
@@ -288,8 +315,30 @@ describe('createSupabaseAccountClient — P1.5 consentements et export', () => {
     });
     expect(result.data?.programs[0]?.sessions[0]?.exercises[0]?.exercise_id).toBe('squat');
     expect(result.data?.workoutLogs[0]?.duration_sec).toBe(1800);
+    expect(result.data?.aiConversations).toEqual([
+      {
+        id: 'conv-1',
+        title: 'Conseil squat',
+        created_at: '2026-12-26T10:00:00.000Z',
+        updated_at: '2026-12-26T10:05:00.000Z',
+        deleted_at: null,
+      },
+    ]);
+    expect(result.data?.aiMessages).toEqual([
+      {
+        id: 'msg-1',
+        conversation_id: 'conv-1',
+        role: 'assistant',
+        content: 'Réponse du coach',
+        metadata: { proposal: null },
+        created_at: '2026-12-26T10:01:00.000Z',
+      },
+    ]);
     expect(from).toHaveBeenCalledWith('consents');
     expect(consentsBuilder.mocks.select).toHaveBeenCalledWith('*');
+    expect(from).toHaveBeenCalledWith('ai_conversations');
+    expect(from).toHaveBeenCalledWith('ai_messages');
+    expect(aiConversationsBuilder.mocks.eq).toHaveBeenCalledWith('user_id', 'user-1');
   });
 
   it('propage une erreur réseau de l’export sans lever', async () => {
@@ -304,6 +353,8 @@ describe('createSupabaseAccountClient — P1.5 consentements et export', () => {
         programs: empty,
         workout_logs: empty,
         consents: empty,
+        ai_conversations: empty,
+        ai_messages: empty,
       },
     });
     const client = createSupabaseAccountClient(supabase);

@@ -30,6 +30,11 @@ export {
   type RevokeConsentOutcome,
 } from './accountCloudService';
 export {
+  createSupabaseCoachClient,
+  defaultCoachCloudClient,
+  type CoachCloudClient,
+} from './coachClient';
+export {
   reconcileRemoteConsent,
   syncPendingConsentRecord,
   type ConsentSyncClient,
@@ -85,6 +90,8 @@ export {
   normalizeCloudError,
   type AccountCloudClient,
   type CloudErrorLike,
+  type CloudExportAiConversation,
+  type CloudExportAiMessage,
   type CloudExportConsent,
   type CloudExportData,
   type CloudExportExercise,

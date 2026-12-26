@@ -155,9 +155,10 @@ export function MentionsLegalesContent() {
         </AppText>
         <AppText variant="callout" color="text2" style={{ marginTop: spacing[6], lineHeight: 20 }}>
           Soma propose des programmes à titre informatif et ne remplace pas un avis médical :
-          consulte un professionnel de santé en cas de douleur ou de pathologie. Le coach IA (lot
-          P5, non actif) ne sera pas un dispositif médical. Il est recommandé d’exporter
-          régulièrement tes données depuis Compte → Confidentialité.
+          consulte un professionnel de santé en cas de douleur ou de pathologie. Le coach IA est un
+          assistant automatisé : tu dialogues avec une IA, ses réponses sont informatives et Soma
+          n’est pas un dispositif médical. Il est recommandé d’exporter régulièrement tes données
+          depuis Compte → Confidentialité.
         </AppText>
       </View>
     </View>
@@ -273,6 +274,7 @@ export function PrivacyPolicyContent({ onOpenMentions }: PrivacyPolicyContentPro
           Consentements (`consents`) : conservés tant que le compte existe (accord et retrait
           horodatés), puis supprimés avec le compte.
         </PolicyBullet>
+        <PolicyBullet>{LEGAL_COPY.aiRetention}</PolicyBullet>
         <PolicyBullet>
           Journaux techniques Supabase : selon leur politique de rétention ; aucune copie dans
           l’app.
@@ -307,7 +309,7 @@ export function PrivacyPolicyContent({ onOpenMentions }: PrivacyPolicyContentPro
       <PolicySection title="7. Transferts hors Union européenne" testID="privacy-section-transfers">
         <PolicyParagraph>
           Le projet Supabase Soma est hébergé dans une région de l’Union européenne. Certains
-          prestataires (Vercel, Expo/EAS, GitHub et, quand le coach IA sera actif, Groq et NVIDIA
+          prestataires (Vercel, Expo/EAS, GitHub et, lorsque tu utilises le coach IA, Groq et NVIDIA
           NIM) peuvent traiter des données aux États-Unis : ces transferts sont encadrés par les
           clauses contractuelles types de la Commission européenne ou un cadre équivalent (Data
           Privacy Framework le cas échéant). Tu peux demander une copie des garanties auprès du
@@ -321,14 +323,17 @@ export function PrivacyPolicyContent({ onOpenMentions }: PrivacyPolicyContentPro
         <PolicyBullet>
           Accès et portabilité : bouton « Exporter mes données » dans Compte → Confidentialité (JSON
           complet local, preuve locale de consentement et, si connecté avec consentement, données du
-          compte).
+          compte dont les conversations et messages du coach IA `ai_conversations` et
+          `ai_messages`).
         </PolicyBullet>
         <PolicyBullet>
           Effacement : Compte → Zone de danger → « Supprimer mon compte » efface les données serveur
-          et locales ; Progrès → Réglages → « Effacer mes données » efface uniquement cet appareil
-          (historique, programmes personnalisés et séance en cours ; thème, son et preuve locale de
-          consentement conservés). Les données du compte ne sont pas supprimées et peuvent revenir à
-          la prochaine synchronisation.
+          (y compris les conversations et messages du coach IA, `ai_conversations`, `ai_messages` et
+          `ai_usage`) et locales ; le coach IA permet aussi de supprimer une conversation ou tout
+          son historique. Progrès → Réglages → « Effacer mes données » efface uniquement cet
+          appareil (historique, programmes personnalisés et séance en cours ; thème, son et preuve
+          locale de consentement conservés). Les données du compte ne sont pas supprimées et peuvent
+          revenir à la prochaine synchronisation.
         </PolicyBullet>
         <PolicyBullet>
           Retrait du consentement : Compte → Confidentialité → « Retirer mon consentement »
@@ -365,7 +370,29 @@ export function PrivacyPolicyContent({ onOpenMentions }: PrivacyPolicyContentPro
         </PolicyParagraph>
       </PolicySection>
 
-      <PolicySection title="10. Mentions légales et contact" testID="privacy-section-contact">
+      <PolicySection title="10. Coach IA (intelligence artificielle)" testID="privacy-section-ai">
+        <PolicyBullet>{LEGAL_COPY.aiTransparency}</PolicyBullet>
+        <PolicyBullet>{LEGAL_COPY.aiData}</PolicyBullet>
+        <PolicyBullet>{LEGAL_COPY.aiProviders}</PolicyBullet>
+        <PolicyBullet>{LEGAL_COPY.aiRetention}</PolicyBullet>
+        <PolicyBullet>{LEGAL_COPY.aiNotTraining}</PolicyBullet>
+        <PolicyBullet>
+          Accès au coach IA : compte connecté avec consentement actif uniquement ; sans compte ou
+          sans consentement, l’écran invite à se connecter et l’app reste utilisable en local
+          (séance, programmes, historique). Les réponses ne sont jamais enregistrées comme séance
+          sans validation manuelle dans le créateur.
+        </PolicyBullet>
+        <PolicyBullet>
+          Tables concernées : `ai_conversations` (titre, dates), `ai_messages` (rôle, contenu,
+          métadonnées dont l’éventuelle proposition de séance), `ai_usage` et `ai_ip_usage` (quotas
+          journaliers, empreinte HMAC-SHA256 d’IP non liée au compte, purgée globalement au-delà de
+          30 jours). Les conversations et messages IA sont inclus dans l’export JSON du compte et
+          supprimables dans l’écran Coach. Aucune clé fournisseur n’est présente dans l’app ni dans
+          le dépôt.
+        </PolicyBullet>
+      </PolicySection>
+
+      <PolicySection title="11. Mentions légales et contact" testID="privacy-section-contact">
         <PolicyParagraph>
           Éditeur : [À COMPLÉTER : prénom et nom] · Contact données personnelles : [À COMPLÉTER :
           adresse e-mail].

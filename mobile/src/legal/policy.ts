@@ -53,20 +53,21 @@ export const SUBPROCESSORS: readonly SubprocessorInfo[] = [
   },
   {
     name: 'Groq',
-    purpose: 'Fournisseur du coach IA (à venir, lot P5, uniquement avec un compte)',
-    location: 'États-Unis',
-    status: 'planned',
+    purpose:
+      'Coach IA (compte connecté avec consentement valide, appels uniquement depuis l’Edge Function Supabase, bascule vers NVIDIA NIM si indisponible)',
+    location: 'États-Unis (transferts encadrés)',
+    status: 'active',
   },
   {
     name: 'NVIDIA NIM',
-    purpose: 'Second fournisseur du coach IA (à venir, lot P5, bascule automatique)',
-    location: 'États-Unis',
-    status: 'planned',
+    purpose: 'Second fournisseur du coach IA (bascule automatique si Groq échoue ou sature)',
+    location: 'États-Unis (transferts encadrés)',
+    status: 'active',
   },
 ];
 
 export const SUBPROCESSORS_SUMMARY =
-  'Supabase (comptes et synchronisation, région UE), Vercel (pages web), Expo/EAS (distribution de développement), GitHub (CI). Fournisseurs IA Groq et NVIDIA NIM : uniquement lorsque le coach IA (lot P5) sera actif.';
+  'Supabase (comptes, synchronisation et Edge Function du coach IA, région UE), Vercel (pages web), Expo/EAS (distribution de développement), GitHub (CI), fournisseurs du coach IA Groq et NVIDIA NIM (uniquement sur demande avec un compte connecté et consenti, bascule automatique).';
 
 /**
  * Formulations juridiques partagées entre l'app et les tests de cohérence des
@@ -85,6 +86,16 @@ export const LEGAL_COPY = {
     'Suppressions logiques (tombstones) : conservées jusqu’à leur purge physique, au plus tôt 30 jours après la suppression, lors de la prochaine synchronisation d’un appareil connecté.',
   historyData:
     'Historique des séances terminées : dates, durée, nombre de séries et d’exercices réalisés.',
+  aiTransparency:
+    'Tu dialogues avec une IA (assistant conversationnel automatisé, transparence UE AI Act), pas avec un humain. Ses réponses sont informatives, ne constituent pas un avis médical et Soma n’est pas un dispositif médical : en cas de douleur, blessure ou pathologie, consulte un professionnel de santé.',
+  aiData:
+    'Données envoyées au coach IA (compte connecté avec consentement actif) : ton message, un contexte borné (programme actif et noms des autres programmes, historique résumé — nombre de séances, séries, dernières séances — et catalogue d’exercices avec identifiants, noms et muscles) ainsi que les derniers échanges de la conversation. Aucune adresse e-mail, aucun identifiant de compte et aucune clé fournisseur ne sont transmis au fournisseur IA.',
+  aiProviders:
+    'Fournisseurs IA : Groq en priorité, puis NVIDIA NIM en bascule automatique si Groq est indisponible ou saturé (HTTP 429, erreur ou délai dépassé). Les appels passent uniquement par une Edge Function Supabase qui garde les clés côté serveur ; aucun appel direct n’est fait depuis l’app. Aucun paywall ni achat intégré : les offres gratuites peuvent être saturées et le coach propose alors la création manuelle de séance.',
+  aiRetention:
+    'Conversations IA (`ai_conversations`, `ai_messages`) : conservées tant que tu ne les supprimes pas (suppression d’une conversation ou de tout l’historique dans le coach) ou que ton compte existe, puis supprimées avec le compte (RPC `delete_own_account`) ; elles sont incluses dans l’export JSON du compte (Compte → Confidentialité → Exporter mes données). Compteurs de quota (`ai_usage` par compte, `ai_ip_usage` par empreinte HMAC d’IP, non liée au compte) : purgés globalement au-delà de 30 jours glissants à chaque appel des RPC de quota ; `ai_usage` est aussi supprimé avec le compte et `ai_ip_usage` disparaît par cette purge à 30 jours.',
+  aiNotTraining:
+    'Soma n’entraîne pas de modèle propre et n’envoie aucun identifiant de compte ; les conditions d’utilisation et durées de rétention de Groq et NVIDIA NIM s’appliquent et doivent être revérifiées avant la mise en service (offres gratuites susceptibles d’évoluer).',
 } as const;
 
 /**

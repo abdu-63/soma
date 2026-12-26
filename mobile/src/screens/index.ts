@@ -1,4 +1,5 @@
 export { AccountScreen, type AccountScreenProps } from './AccountScreen';
+export { CoachScreen, type CoachScreenProps } from './CoachScreen';
 export { ExportDataSheet, type ExportDataSheetProps } from './ExportDataSheet';
 export {
   MentionsLegalesContent,

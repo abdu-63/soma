@@ -11,6 +11,9 @@ export default function SeancesRoute() {
       onOpenPrograms={() => {
         router.push('/programs');
       }}
+      onOpenCoach={() => {
+        router.push('/coach');
+      }}
     />
   );
 }
