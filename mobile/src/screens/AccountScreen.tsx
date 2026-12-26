@@ -4,6 +4,7 @@ import {
   AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   TextInput,
   View,
@@ -16,13 +17,26 @@ import {
   useAuthState,
   type AuthService,
 } from '@/auth';
+import {
+  ACCOUNT_CLOUD_ERRORS,
+  accountCloudService as defaultCloudService,
+  getLocalLinkSummary,
+  localLinkStatusLabel,
+  type AccountCloudService,
+  type LocalLinkRecord,
+} from '@/cloud';
+import { stateStore } from '@/storage';
 import { useTheme } from '@/theme';
-import { AppText, Button, IconButton, Screen, ScreenHeader, Surface } from '@/ui';
+import { AppText, Button, ConfirmDialog, IconButton, Screen, ScreenHeader, Surface } from '@/ui';
+
+import { useAppState } from './appState';
 
 export interface AccountScreenProps {
   onBack?: () => void;
   /** Service injectable pour les tests ; instance partagée par défaut. */
   service?: AuthService;
+  /** Service cloud injectable pour les tests ; instance partagée par défaut. */
+  cloud?: AccountCloudService;
 }
 
 const COOLDOWN_SECONDS = 60;
@@ -37,10 +51,19 @@ function announce(message: string): void {
   }
 }
 
-export function AccountScreen({ onBack, service = defaultAuthService }: AccountScreenProps = {}) {
-  const { theme } = useTheme();
+function plural(count: number, singular: string, pluralLabel: string): string {
+  return `${count} ${count <= 1 ? singular : pluralLabel}`;
+}
+
+export function AccountScreen({
+  onBack,
+  service = defaultAuthService,
+  cloud = defaultCloudService,
+}: AccountScreenProps = {}) {
+  const { theme, setPreference } = useTheme();
   const { colors, radii, spacing } = theme;
   const authState = useAuthState(service);
+  const appState = useAppState();
 
   const [emailInput, setEmailInput] = useState('');
   const [codeInput, setCodeInput] = useState('');
@@ -54,9 +77,28 @@ export function AccountScreen({ onBack, service = defaultAuthService }: AccountS
   const [focusEmailRequest, setFocusEmailRequest] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkRecord, setLinkRecord] = useState<LocalLinkRecord | null>(null);
+  const [linkUserId, setLinkUserId] = useState<string | null>(null);
+  const [linkContextEmail, setLinkContextEmail] = useState<string | null>(null);
+  const [linkDialogVisible, setLinkDialogVisible] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const emailInputRef = useRef<TextInputInstance>(null);
 
   const cooldown = cooldownUntil > nowMs ? Math.ceil((cooldownUntil - nowMs) / 1000) : 0;
+
+  const authEmail = authState.email ?? '';
+  const linkContextMatches = linkContextEmail === authEmail;
+  const localSummary = getLocalLinkSummary(appState, {
+    record: linkContextMatches ? linkRecord : null,
+    userId: linkContextMatches ? linkUserId : null,
+  });
+  const linkStatusText = localLinkStatusLabel(localSummary);
+  const canLink = localSummary.hasData && localSummary.status !== 'linked' && !linking && !deleting;
 
   useEffect(() => {
     if (cooldownUntil <= 0) return;
@@ -73,6 +115,30 @@ export function AccountScreen({ onBack, service = defaultAuthService }: AccountS
     emailInputRef.current?.focus();
   }, [focusEmailRequest]);
 
+  useEffect(() => {
+    if (authState.status !== 'signedIn') return;
+    let active = true;
+    const emailKey = authState.email ?? '';
+    void (async () => {
+      try {
+        const userId = await cloud.getCurrentUserId();
+        const record = await cloud.loadLinkRecord(userId);
+        if (!active) return;
+        setLinkUserId(userId);
+        setLinkRecord(record);
+        setLinkContextEmail(emailKey);
+      } catch {
+        if (!active) return;
+        setLinkUserId(null);
+        setLinkRecord(null);
+        setLinkContextEmail(emailKey);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authState.status, authState.email, cloud]);
+
   const showError = (message: string) => {
     setNotice(null);
     setError(message);
@@ -82,6 +148,29 @@ export function AccountScreen({ onBack, service = defaultAuthService }: AccountS
   const showNotice = (message: string) => {
     setError(null);
     setNotice(message);
+    announce(message);
+  };
+
+  const showLinkError = (message: string) => {
+    setLinkNotice(null);
+    setLinkError(message);
+    setError(null);
+    setNotice(null);
+    announce(message);
+  };
+
+  const showLinkNotice = (message: string) => {
+    setLinkError(null);
+    setLinkNotice(message);
+    setError(null);
+    setNotice(null);
+    announce(message);
+  };
+
+  const showDeleteError = (message: string) => {
+    setDeleteError(message);
+    setError(null);
+    setNotice(null);
     announce(message);
   };
 
@@ -184,6 +273,88 @@ export function AccountScreen({ onBack, service = defaultAuthService }: AccountS
     setSentTo(null);
     setStep('email');
     clearCooldown();
+    setLinkError(null);
+    setLinkNotice(null);
+    setDeleteError(null);
+  };
+
+  const handleLinkLocalData = async () => {
+    if (linking) return;
+    setLinkDialogVisible(false);
+    setError(null);
+    setNotice(null);
+    setLinkError(null);
+    setLinkNotice(null);
+    setLinking(true);
+    try {
+      const result = await cloud.linkLocalData(appState);
+      if (!result.ok) {
+        showLinkError(result.error);
+        return;
+      }
+      setLinkRecord(result.record);
+      setLinkUserId(result.record.userId);
+      setLinkContextEmail(authEmail);
+      const { settings, sessions, programs, logs } = result.imported;
+      if (settings === 0 && sessions === 0 && programs === 0 && logs === 0) {
+        showLinkNotice('Tes données du compte étaient déjà à jour.');
+        return;
+      }
+      const parts: string[] = [];
+      if (settings > 0) {
+        parts.push(plural(settings, 'réglage', 'réglages'));
+      }
+      if (programs > 0) {
+        parts.push(plural(programs, 'programme', 'programmes'));
+      }
+      if (sessions > 0) {
+        parts.push(plural(sessions, 'séance de programme', 'séances de programme'));
+      }
+      if (logs > 0) {
+        parts.push(plural(logs, 'séance d’historique', 'séances d’historique'));
+      }
+      const total = settings + programs + sessions + logs;
+      showLinkNotice(`Import terminé : ${parts.join(', ')} ${total === 1 ? 'ajouté' : 'ajoutés'}.`);
+    } catch {
+      showLinkError(ACCOUNT_CLOUD_ERRORS.linkFailed);
+    } finally {
+      setLinking(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleting) return;
+    setDeleteDialogVisible(false);
+    setError(null);
+    setNotice(null);
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      const result = await cloud.deleteOwnAccount();
+      if (!result.ok) {
+        showDeleteError(result.error);
+        return;
+      }
+      await service.clearLocalSession();
+      await stateStore.clear();
+      setPreference('dark');
+      setLinkRecord(null);
+      setLinkUserId(null);
+      setLinkContextEmail(null);
+      setLinkError(null);
+      setLinkNotice(null);
+      setDeleteError(null);
+      setEmailInput('');
+      setCodeInput('');
+      setSentTo(null);
+      setStep('email');
+      clearCooldown();
+      showNotice('Ton compte et tes données ont été supprimés.');
+    } catch {
+      showDeleteError(ACCOUNT_CLOUD_ERRORS.deleteFailed);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const inputStyle = {
@@ -462,69 +633,282 @@ export function AccountScreen({ onBack, service = defaultAuthService }: AccountS
         ) : null}
 
         {authState.status === 'signedIn' ? (
-          <Surface
-            padding={20}
-            radius="3xl"
-            style={{ marginTop: spacing[16] }}
-            testID="account-signed-in">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View
-                accessible={false}
-                style={[styles.badge, { backgroundColor: colors.successSoft, borderRadius: 22 }]}>
-                <Ionicons name="checkmark" size={20} color={colors.text} accessible={false} />
+          <>
+            <Surface
+              padding={20}
+              radius="3xl"
+              style={{ marginTop: spacing[16] }}
+              testID="account-signed-in">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View
+                  accessible={false}
+                  style={[styles.badge, { backgroundColor: colors.successSoft, borderRadius: 22 }]}>
+                  <Ionicons name="checkmark" size={20} color={colors.text} accessible={false} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText variant="eyebrow" color="text3">
+                    Connecté
+                  </AppText>
+                  <AppText
+                    variant="bodyStrong"
+                    testID="account-email"
+                    numberOfLines={1}
+                    style={{ marginTop: 2, fontSize: 16, fontWeight: '700' }}>
+                    {authState.email ?? 'Compte connecté'}
+                  </AppText>
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText variant="eyebrow" color="text3">
-                  Connecté
+
+              <AppText
+                variant="callout"
+                color="text2"
+                style={{ marginTop: spacing[14], lineHeight: 21 }}>
+                Synchronisation, partage de programme et coach IA : bientôt disponible. En
+                attendant, tes données restent sur cet appareil et la connexion ne les modifie pas.
+              </AppText>
+
+              <Button
+                label={signingOut ? 'Déconnexion…' : 'Se déconnecter'}
+                variant="soft"
+                onPress={() => {
+                  void handleSignOut();
+                }}
+                disabled={signingOut}
+                block
+                style={{ marginTop: spacing[16] }}
+                testID="account-sign-out-button"
+              />
+
+              {error ? (
+                <View
+                  testID="account-error"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.dangerSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
+                    {error}
+                  </AppText>
+                </View>
+              ) : null}
+
+              {notice && !error ? (
+                <View
+                  testID="account-notice"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.successSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="text" style={{ fontWeight: '600' }}>
+                    {notice}
+                  </AppText>
+                </View>
+              ) : null}
+            </Surface>
+
+            <Surface
+              padding={20}
+              radius="3xl"
+              style={{ marginTop: spacing[16] }}
+              testID="account-local-data">
+              <AppText
+                variant="bodyStrong"
+                accessibilityRole="header"
+                style={{ fontSize: 16, fontWeight: '700' }}>
+                Tes données locales
+              </AppText>
+              <AppText
+                variant="callout"
+                color="text2"
+                testID="account-local-counts"
+                style={{ marginTop: spacing[8], lineHeight: 21 }}>
+                {plural(localSummary.counts.sessions, 'séance', 'séances')} ·{' '}
+                {plural(
+                  localSummary.counts.programs,
+                  'programme personnalisé',
+                  'programmes personnalisés'
+                )}
+              </AppText>
+              {!localSummary.hasData ? (
+                <AppText
+                  variant="footnote"
+                  color="text3"
+                  testID="account-local-empty"
+                  style={{ marginTop: spacing[4], lineHeight: 18 }}>
+                  Aucune donnée locale à importer pour l’instant.
+                </AppText>
+              ) : null}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing[6],
+                  marginTop: spacing[12],
+                }}>
+                <AppText variant="footnote" color="text2">
+                  Statut de la liaison
                 </AppText>
                 <AppText
-                  variant="bodyStrong"
-                  testID="account-email"
-                  numberOfLines={1}
-                  style={{ marginTop: 2, fontSize: 16, fontWeight: '700' }}>
-                  {authState.email ?? 'Compte connecté'}
+                  variant="footnote"
+                  testID="account-link-status"
+                  style={{ fontWeight: '700' }}>
+                  {linkStatusText}
                 </AppText>
               </View>
-            </View>
+              <AppText
+                variant="footnote"
+                color="text2"
+                style={{ marginTop: spacing[10], lineHeight: 18 }}>
+                Importer copie tes séances et programmes dans ton compte. Tes données locales
+                restent sur cet appareil et les données déjà présentes sur le compte sont
+                complétées.
+              </AppText>
+              <Button
+                label={linking ? 'Importation…' : 'Importer mes données dans mon compte'}
+                onPress={() => setLinkDialogVisible(true)}
+                disabled={!canLink}
+                accessibilityHint="Copie tes données locales dans ton compte, sans les effacer de cet appareil"
+                block
+                style={{ marginTop: spacing[14] }}
+                testID="account-link-button"
+              />
 
-            <AppText
-              variant="callout"
-              color="text2"
-              style={{ marginTop: spacing[14], lineHeight: 21 }}>
-              Synchronisation, partage de programme et coach IA : bientôt disponible. En attendant,
-              tes données restent sur cet appareil et la connexion ne les modifie pas.
-            </AppText>
+              {linkError ? (
+                <View
+                  testID="account-link-error"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.dangerSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
+                    {linkError}
+                  </AppText>
+                </View>
+              ) : null}
 
-            <Button
-              label={signingOut ? 'Déconnexion…' : 'Se déconnecter'}
-              variant="soft"
-              onPress={() => {
-                void handleSignOut();
-              }}
-              disabled={signingOut}
-              block
+              {linkNotice && !linkError ? (
+                <View
+                  testID="account-link-notice"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.successSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="text" style={{ fontWeight: '600' }}>
+                    {linkNotice}
+                  </AppText>
+                </View>
+              ) : null}
+            </Surface>
+
+            <Surface
+              padding={20}
+              radius="3xl"
               style={{ marginTop: spacing[16] }}
-              testID="account-sign-out-button"
+              testID="account-danger-zone">
+              <AppText
+                variant="bodyStrong"
+                accessibilityRole="header"
+                style={{ fontSize: 16, fontWeight: '700', color: colors.danger }}>
+                Zone de danger
+              </AppText>
+              <AppText
+                variant="footnote"
+                color="text2"
+                style={{ marginTop: spacing[6], lineHeight: 18 }}>
+                La suppression de ton compte est définitive : elle efface les données serveur
+                (historique, programmes, réglages, consentements) et les données de cet appareil.
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={deleting ? 'Suppression…' : 'Supprimer mon compte'}
+                accessibilityState={{ disabled: deleting || linking }}
+                disabled={deleting || linking}
+                onPress={() => setDeleteDialogVisible(true)}
+                testID="account-delete-button"
+                style={({ pressed }) => [
+                  styles.dangerButton,
+                  {
+                    marginTop: spacing[14],
+                    minHeight: 46,
+                    borderRadius: radii.sm,
+                    backgroundColor: colors.dangerSoft,
+                    borderColor: theme.highContrast ? colors.danger : 'transparent',
+                  },
+                  (deleting || linking) && styles.disabled,
+                  pressed && styles.pressed,
+                ]}>
+                <AppText variant="button" color="danger" style={{ fontSize: 15 }}>
+                  {deleting ? 'Suppression…' : 'Supprimer mon compte'}
+                </AppText>
+              </Pressable>
+
+              {deleteError ? (
+                <View
+                  testID="account-delete-error"
+                  style={[
+                    styles.feedback,
+                    {
+                      marginTop: spacing[12],
+                      padding: spacing[12],
+                      borderRadius: radii.xl,
+                      backgroundColor: colors.dangerSoft,
+                    },
+                  ]}>
+                  <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
+                    {deleteError}
+                  </AppText>
+                </View>
+              ) : null}
+            </Surface>
+
+            <ConfirmDialog
+              visible={linkDialogVisible}
+              title="Importer tes données ?"
+              description="Tes données locales restent sur cet appareil : une copie est envoyée dans ton compte. Les données déjà présentes sur le compte sont complétées."
+              confirmLabel="Importer"
+              cancelLabel="Annuler"
+              onCancel={() => setLinkDialogVisible(false)}
+              onConfirm={() => {
+                void handleLinkLocalData();
+              }}
+              testID="account-link-confirm"
             />
 
-            {error ? (
-              <View
-                testID="account-error"
-                style={[
-                  styles.feedback,
-                  {
-                    marginTop: spacing[12],
-                    padding: spacing[12],
-                    borderRadius: radii.xl,
-                    backgroundColor: colors.dangerSoft,
-                  },
-                ]}>
-                <AppText variant="callout" color="danger" style={{ fontWeight: '600' }}>
-                  {error}
-                </AppText>
-              </View>
-            ) : null}
-          </Surface>
+            <ConfirmDialog
+              visible={deleteDialogVisible}
+              title="Supprimer ton compte ?"
+              description="Action irréversible : le compte et toutes ses données serveur (historique, programmes, réglages, consentements…) sont supprimés, ainsi que les données de cet appareil."
+              confirmLabel="Supprimer définitivement"
+              cancelLabel="Annuler"
+              onCancel={() => setDeleteDialogVisible(false)}
+              onConfirm={() => {
+                void handleDeleteAccount();
+              }}
+              testID="account-delete-confirm"
+            />
+          </>
         ) : null}
 
         <AppText
@@ -563,5 +947,18 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dangerButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.82,
   },
 });

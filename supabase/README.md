@@ -1,10 +1,18 @@
-# Supabase — Soma (lot P1.1)
+# Supabase — Soma (lots P1.1 à P1.3)
 
 Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
 
-> **État au 25/12/2026 — migration APPLIQUÉE le 25/12/2026** sur le projet
+> **État au 26/12/2026 — P1.3 : `20261226000001` appliquée, correctif
+> `20261226000002` PRÉPARÉ, PAS ENCORE APPLIQUÉ** :
+> `migrations/20261226000002_p1_3_client_key_trim.sql` (index `client_key`
+> normalisés `btrim` + purge P4/P5 explicite de `delete_own_account()`) doit
+> être poussée sur le projet Soma `oxxdlmnhbnbvdblyafxx` via
+> `npx supabase@latest db push --remote="$DATABASE_URL" --yes` (voir section
+> « P1.3 » ci-dessous). La migration P1.1 reste celle appliquée le 25/12/2026.
+
+> **État au 25/12/2026 — migration P1.1 APPLIQUÉE le 25/12/2026** sur le projet
 > Supabase dédié **Soma `oxxdlmnhbnbvdblyafxx`**
 > (`https://oxxdlmnhbnbvdblyafxx.supabase.co`, région UE), via
 > `npx supabase@latest db push --remote="$DATABASE_URL" --yes` (mot de passe base
@@ -32,7 +40,10 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | Fichier | Rôle |
 | --- | --- |
 | `migrations/20261225000001_soma_initial_schema.sql` | Migration initiale P1.1, idempotente et transactionnelle (`begin; … commit;`) : tables, contraintes, index, triggers, fonctions, RLS, privilèges, commentaires. |
+| `migrations/20261226000001_p1_3_account_link_and_delete.sql` | Migration P1.3, idempotente et transactionnelle : colonnes `client_key` (`programs`, `workout_logs`), contraintes de format, index uniques partiels par utilisateur, RPC `delete_own_account()`. Déjà appliquée. |
+| `migrations/20261226000002_p1_3_client_key_trim.sql` | Correctif P1.3 : normalisation `btrim(client_key)`, index uniques sur `(user_id, btrim(client_key))`, redéfinition de `delete_own_account()` avec purge P4/P5 explicite. À appliquer. |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
+| `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -180,6 +191,91 @@ Chaque policy est précédée d'un `drop policy if exists`.
     `security definer` avec `search_path` maîtrisé et `EXECUTE` restreint ;
     `soma_owns_*` ne renvoient qu'un booléen pour la ligne de l'appelant.
 
+## P1.3 — liaison local → compte et suppression de compte
+
+Migrations (idempotentes, transactionnelles, `notify pgrst, 'reload schema';`) :
+
+- `migrations/20261226000001_p1_3_account_link_and_delete.sql` (appliquée :
+  colonnes `client_key`, contraintes, premiers index, RPC) ;
+- `migrations/20261226000002_p1_3_client_key_trim.sql` (correctif à appliquer :
+  normalisation `btrim`, index alignés sur `btrim(client_key)`, purge P4/P5
+  explicite dans `delete_own_account()`).
+
+### Colonnes et index d'idempotence de l'import
+
+- `programs.client_key text` (nullable) : clé locale d'origine
+  (`CustomProgram.id`, ex. `prog-…`) ; contrainte `programs_client_key_check`
+  (NULL ou 1–64 caractères après trim).
+- `workout_logs.client_key text` (nullable) : clé locale d'origine
+  (`WorkoutLog.id`, ex. `s<horodatage>`) ; contrainte
+  `workout_logs_client_key_check` (même borne).
+- Index uniques partiels par utilisateur, limités aux lignes actives (après
+  la migration `20261226000002`, alignés sur `btrim(client_key)` comme la
+  contrainte ; `20261226000002` normalise aussi les `client_key` existantes) :
+  - `programs_user_client_key_active_unique` sur
+    `(user_id, btrim(client_key)) where client_key is not null and deleted_at is null` ;
+  - `workout_logs_user_client_key_active_unique` sur
+    `(user_id, btrim(client_key)) where client_key is not null and deleted_at is null`.
+- Les lignes existantes (client_key NULL) ne sont pas cassées ; un tombstone
+  libère la clé. Côté app, les `client_key` sont trimmées, bornées à 1–64 et
+  validées avant tout appel réseau.
+- **Note PostgREST** : un index unique partiel ne peut pas être inféré par un
+  `ON CONFLICT (user_id, client_key)` PostgREST sans prédicat. L'app P1.3 fait
+  donc un `SELECT` par `client_key` puis un `INSERT` des seules lignes
+  manquantes (idempotent, reprise après échec partiel) ; les index partiels
+  restent le garde-fou serveur (23505 en cas de course).
+
+### RPC `public.delete_own_account()`
+
+- `returns void`, `language plpgsql`, `security definer`, `set search_path = ''`.
+- Refuse si `auth.uid()` est NULL (`insufficient_privilege`).
+- Supprime les données de l'utilisateur courant dans l'ordre enfants → parents :
+  `program_exercises` (via `program_sessions` → `programs`), `program_sessions`,
+  `programs`, `workout_logs`, `user_settings`, `consents`, `profiles`, puis la
+  ligne `auth.users` (`id = auth.uid()`), ce qui déclenche les cascades
+  restantes.
+- Tables P4/P5 (non créées à ce jour), purge conditionnelle explicite via
+  `to_regclass` + présence de colonne pour éviter toute boucle générique qui
+  supprimerait les données d'autres comptes :
+  - `shares.owner_id` : partages possédés par l'utilisateur ;
+  - `share_imports.user_id` : uniquement les imports effectués par
+    l'utilisateur supprimé (jamais ceux des autres comptes) ;
+  - `ai_messages.conversation_id` : messages supprimés via les conversations
+    `ai_conversations.user_id` de l'utilisateur (avant leurs conversations), les
+    futures migrations P5 porteront la FK `ON DELETE CASCADE` ;
+  - les futures migrations P4/P5 devront confirmer ces colonnes/cascades
+    (`share_imports.share_id` vers `shares`, `ai_messages.conversation_id` vers
+    `ai_conversations`) et compléter cette fonction si besoin.
+- Privilèges : `revoke all on function public.delete_own_account() from public,
+  anon;` puis `grant execute on function public.delete_own_account() to
+  authenticated;`. `anon` ne peut pas l'appeler ; les tables restent protégées
+  par RLS pour les accès directs.
+- **Prérequis / test après application** : la fonction est créée avec les
+  droits de son propriétaire (rôle `postgres` de migration sur Supabase), qui
+  doit pouvoir supprimer dans `auth.users` (et cascader sur le schéma `auth`).
+  Après application, créer un compte de test, insérer au moins un programme,
+  une séance, un exercice, un log et un consentement, appeler
+  `supabase.rpc('delete_own_account')` en tant qu'utilisateur `authenticated`,
+  puis vérifier : retour sans erreur, ligne `auth.users` supprimée, 0 ligne
+  dans les 7 tables `public.*` pour cet utilisateur, lignes d'un autre compte
+  intactes, appel `anon` refusé. Si le rôle de migration n'avait pas le
+  privilège requis sur `auth.users`, basculer la suppression sur l'Admin API
+  via une Edge Function `service_role` (aucune clé serveur dans l'app).
+
+### Application
+
+Depuis la racine du dépôt (mot de passe base dans `.env`, jamais affiché) :
+
+```bash
+npx supabase@latest db push --remote="$DATABASE_URL" --yes
+npx supabase@latest db push --remote="$DATABASE_URL" --yes --dry-run
+```
+
+Puis contrôler les lignes `20261226000001` et `20261226000002` dans
+`supabase_migrations.schema_migrations`, exécuter `tests/p1_3_checks.sql`
+(lecture seule), vérifier les colonnes/index et dérouler le test RPC ci-dessus.
+Le MCP local pointe toujours sur CinéLyon : ne pas l'utiliser pour Soma.
+
 ## État et ré-application
 
 Projet cible : **`oxxdlmnhbnbvdblyafxx`** —
@@ -219,7 +315,7 @@ Pour les cas manuels (ou si la CLI n'est pas disponible) :
 2. Coller l'intégralité du fichier de migration (celui-ci contient
    `begin; … commit;` et `notify pgrst, 'reload schema';`) et exécuter.
 3. Enregistrer la migration dans l'historique (voir ci-dessous), puis lancer
-   `tests/p1_1_rls_checks.sql` (lecture seule).
+   `tests/p1_1_rls_checks.sql` et `tests/p1_3_checks.sql` (lecture seule).
 
 En local, si un jour Docker/CLI sont disponibles :
 
@@ -407,11 +503,17 @@ notify pgrst, 'reload schema';
   expiration 300–600 s, limites de débit), puis re-prebuild du dev build pour
   `expo-secure-store`. Limitation serveur plus fine par IP/compte : optionnelle
   (hook / Edge Function), non implémentée en P1.2.
-- **P1.3 — Liaison local → compte et suppression** : conversion des ids
-  locaux en UUID (programmes, séances, lignes d'exercices, logs) ou table de
-  correspondance ; fusion sans perte ; Edge Function de suppression de compte
-  (service_role) qui s'appuie sur les cascades `auth.users` (et, plus tard,
-  partages/IA) ; première ligne `consents`.
+- **P1.3 — Liaison local → compte et suppression** : migrations SQL (`0001`
+  appliquée, correctif `0002` à appliquer) et module mobile `src/cloud/**`
+  livrés (import idempotent réglages/programmes/séances/exercices/logs avec
+  `client_key`, suivi local par utilisateur `soma.account.link.v1`, écran
+  Compte avec compteurs/statut/confirmation et retours dans chaque carte,
+  suppression de compte via RPC `delete_own_account()` puis purge session/état
+  local). La RPC supprime déjà `consents` et prévoit les tables P4/P5 ; **seule
+  la saisie des consentements** (écran/insertion dans `consents`, P1.5) reste à
+  venir, ainsi que la finalisation des colonnes/cascades P4/P5 dans leurs lots
+  dédiés. **Reste aussi** : appliquer `20261226000002` sur le projet Soma,
+  lancer `tests/p1_3_checks.sql` et dérouler le test RPC après application.
 - **P1.4a — Synchronisation offline-first** : outbox locale, push en upserts
   PostgREST sous RLS (ordre programmes → séances → exercices, logs,
   réglages), pull incrémental par `updated_at` (curseur par table ou par
@@ -438,12 +540,20 @@ notify pgrst, 'reload schema';
   antérieure du fichier ne recevrait pas les modifications de contraintes,
   puisque `create table if not exists` ne touche pas une table existante ; en
   cas de changement futur, créer une nouvelle migration.
-- **Ids locaux non UUID** : la conversion (ou le mapping) est à la charge de
-  P1.3/P2.2b ; les ids de logs `s<horodatage>` et `prog-…` ne sont pas des UUID.
+- **Ids locaux non UUID** : P1.3 les conserve dans `client_key` (programmes,
+  logs) et laisse Postgres générer les UUID serveur ; les enfants sont reliés
+  par les UUID renvoyés à l'insertion. Les ids locaux de type `s<horodatage>`
+  et `prog-…` restent hors UUID côté serveur (P1.4a devra s'appuyer sur
+  `client_key` ou une table de correspondance pour la synchro continue).
 - **Index uniques partiels** : un `on conflict` PostgREST devra cibler
   `(session_id, exercise_id) where deleted_at is null` (ou passer par une RPC
   `security definer` / un upsert applicatif) ; une collision de nom de séance
   entre deux appareils renverra 23505 et devra être traitée par P1.4b.
+- **Correctif `20261226000002`** : la normalisation `btrim(client_key)` puis la
+  recréation des index uniques échouent proprement (transaction annulée) si des
+  doublons de `client_key` après trim existaient déjà pour un même utilisateur ;
+  à vérifier avec `tests/p1_3_checks.sql` (0 ligne non trim attendue) avant ou
+  après application.
 - **Conflits de nom de séance** : l'index unique partiel
   `(program_id, lower(btrim(name))) where deleted_at is null` est plus strict
   que la seule validation app (il s'applique aussi aux écritures concurrentes

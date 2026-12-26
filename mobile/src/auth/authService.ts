@@ -331,6 +331,23 @@ export class AuthService {
     }
   }
 
+  /**
+   * Purge uniquement la session locale (sans révocation réseau globale) puis
+   * force l'état déconnecté. Utilisé après une suppression de compte validée
+   * côté serveur pour garantir que l'appareil ne garde aucune session.
+   */
+  async clearLocalSession(): Promise<void> {
+    const client = this.client;
+    if (client) {
+      try {
+        await client.auth.signOut({ scope: 'local' });
+      } catch {
+        // La session locale sera tout de même considérée comme effacée.
+      }
+    }
+    this.applySession(null);
+  }
+
   async signOut(): Promise<AuthActionResult> {
     const client = this.client;
     if (!client) {

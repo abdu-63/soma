@@ -29,8 +29,9 @@
 --          search_path vide ; handle_new_user en security definer
 --          search_path = public ; soma_owns_program et soma_owns_session en
 --          security definer search_path vide ; anon ne peut exécuter aucune
---          fonction ; authenticated n'exécute que soma_owns_program(uuid) et
---          soma_owns_session(uuid).
+--          fonction ; authenticated n'exécute que soma_owns_program(uuid),
+--          soma_owns_session(uuid) et delete_own_account() (ajoutée par P1.3,
+--          security definer, search_path vide).
 -- [ ]  7. Index présents : user_id, updated_at, deleted_at partiels, positions
 --          partielles, (user_id, updated_at), et les deux index uniques
 --          partiels (session_id, exercise_id) et (program_id, nom de séance).
@@ -237,6 +238,7 @@ where n.nspname = 'public'
     'handle_new_user',
     'soma_owns_program',
     'soma_owns_session',
+    'delete_own_account',
     'enforce_max_programs_per_user',
     'enforce_max_sessions_per_program',
     'enforce_max_exercises_per_session'
