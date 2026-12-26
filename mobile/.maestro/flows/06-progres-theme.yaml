@@ -1,0 +1,23 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- tapOn:
+    id: 'tab-progress'
+- assertVisible: 'Cette semaine'
+- assertVisible: 'Historique'
+- scrollUntilVisible:
+    element:
+      text: 'Réglages'
+    direction: DOWN
+- assertVisible: 'Apparence'
+- tapOn:
+    id: 'theme-option-dark'
+- assertVisible: 'Réglages'
+- tapOn:
+    id: 'theme-option-light'
+- assertVisible: 'Réglages'
+- tapOn:
+    id: 'theme-option-auto'
+- assertVisible: 'Réglages'

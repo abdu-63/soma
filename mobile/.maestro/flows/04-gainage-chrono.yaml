@@ -1,0 +1,36 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- tapOn:
+    id: 'start-workout-button'
+- assertVisible: 'Pompes'
+- scrollUntilVisible:
+    element:
+      id: 'exercise-grid-5'
+    direction: DOWN
+- tapOn:
+    id: 'exercise-grid-5'
+- assertVisible: 'Gainage'
+- assertVisible: 'Chrono de tenue'
+- assertVisible: 'Objectif 40 s'
+- assertVisible: 'Prêt · objectif 40 s'
+- assertVisible: 'Démarrer'
+- tapOn:
+    id: 'hold-toggle'
+- assertVisible: 'En cours'
+- assertVisible: 'Pause'
+- tapOn:
+    id: 'hold-toggle'
+- assertVisible: 'En pause'
+- assertVisible: 'Reprendre'
+- tapOn:
+    id: 'hold-toggle'
+- assertVisible: 'En cours'
+- assertVisible: 'Pause'
+- tapOn:
+    id: 'hold-toggle'
+- tapOn:
+    id: 'hold-reset'
+- assertVisible: 'Prêt · objectif 40 s'

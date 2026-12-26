@@ -705,6 +705,7 @@
     themeSeg: $('#themeSeg'),
     soundSwitch: $('#soundSwitch'),
     wakeLockStatus: $('#wakeLockStatus'),
+    exportDataBtn: $('#exportDataBtn'),
     clearDataBtn: $('#clearDataBtn'),
     tabbar: $('#tabbar'),
     tabIndicator: $('#tabIndicator'),
@@ -2034,6 +2035,47 @@
   function openConfirm() { confirmLayerCtrl.open(); }
   function closeConfirm() { confirmLayerCtrl.close(); }
 
+  function exportAllData() {
+    let raw;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (err) {
+      showToast('Lecture des données impossible');
+      return;
+    }
+    if (!raw) {
+      showToast('Aucune donnée à exporter');
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (err) {
+      showToast('Données illisibles');
+      return;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      showToast('Données illisibles');
+      return;
+    }
+    try {
+      const now = new Date();
+      const stamp = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `soma-export-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Données exportées');
+    } catch (err) {
+      showToast('Export impossible');
+    }
+  }
+
   function clearAllData() {
     const keepTheme = state.theme;
     const keepSound = state.soundOn;
@@ -2118,6 +2160,10 @@
       saveState();
       haptic(5);
       if (state.soundOn) { primeAudio(); playChime(false); }
+    });
+    el.exportDataBtn.addEventListener('click', () => {
+      haptic(5);
+      exportAllData();
     });
     el.clearDataBtn.addEventListener('click', openConfirm);
 

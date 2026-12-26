@@ -1,0 +1,358 @@
+# Supabase — Soma (lot P1.1)
+
+Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
+schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
+`schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
+
+> **État au 25/12/2026 — migration APPLIQUÉE le 25/12/2026** sur le projet
+> Supabase dédié **Soma `oxxdlmnhbnbvdblyafxx`**
+> (`https://oxxdlmnhbnbvdblyafxx.supabase.co`, région UE), via
+> `npx supabase@latest db push --remote="$DATABASE_URL" --yes` (mot de passe base
+> renseigné localement dans `.env` racine, ignoré par git et jamais affiché).
+>
+> Vérifications effectuées après application :
+>
+> - `db push --dry-run` → « Remote database is up to date » ;
+> - 7 tables exposées par PostgREST : `profiles`, `user_settings`, `programs`,
+>   `program_sessions`, `program_exercises`, `workout_logs`, `consents` ;
+> - RLS active sur les 7 tables ; 25 policies (2/3/4/4/4/4/4) ;
+> - 14 triggers de table + trigger `on_auth_user_created` sur `auth.users` ;
+> - `anon` sans privilège (REST → 401), `service_role` en lecture (200) ;
+> - ligne `20261225000001 soma_initial_schema` présente dans
+>   `supabase_migrations.schema_migrations`.
+>
+> **Interdit** : le seul MCP Supabase configuré sur la machine pointe sur le
+> projet **CinéLyon `nnudgmytwfmxsdwectzf`** (production : `showtimes`,
+> `film_catalog`, `reservations`…) : **ne jamais y appliquer cette migration ni
+> y exécuter le moindre SQL**. La relecture statique initiale du SQL a été
+> confirmée par l'application réelle sur le projet Soma.
+
+## Contenu du dossier
+
+| Fichier | Rôle |
+| --- | --- |
+| `migrations/20261225000001_soma_initial_schema.sql` | Migration initiale P1.1, idempotente et transactionnelle (`begin; … commit;`) : tables, contraintes, index, triggers, fonctions, RLS, privilèges, commentaires. |
+| `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
+| `README.md` | Ce document. |
+
+## Tables créées (schéma `public`)
+
+Toutes les tables ont RLS activée, des commentaires français (`comment on
+table/column`) et des privilèges explicites (`anon` : rien ; `authenticated` :
+uniquement ce que les policies autorisent ; `service_role` : tout, bypass RLS).
+
+| Table | Rôle | Colonnes principales | Synchro |
+| --- | --- | --- | --- |
+| `profiles` | Profil minimal, 1 ligne par compte | `id` (= `auth.users.id`, PK, cascade), `display_name`, `created_at`, `updated_at` | `updated_at` serveur |
+| `user_settings` | Réglages du compte, 1 ligne par compte | `user_id` (PK, cascade), `theme` (`auto`/`light`/`dark`), `sound`, `timezone` (facultatif, réservé P3.1), `revision`, `created_at`, `updated_at`, `deleted_at` | complète |
+| `programs` | Programmes personnalisés (le prédéfini « Full body maison » reste local) | `id` uuid, `user_id`, `name` (1–60), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 20 actifs par utilisateur (trigger) |
+| `program_sessions` | Séances d'un programme | `id` uuid, `program_id` (cascade), `name` (1–60), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 10 actives par programme (trigger) ; nom unique par programme (index partiel) |
+| `program_exercises` | Lignes d'exercices d'une séance | `id` uuid, `session_id` (cascade), `exercise_id` (texte, catalogue local), `sets` (1–10), `reps` (1–30), `rest` (0–300), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 15 actifs par séance (trigger) ; unique partiel `(session_id, exercise_id)` sur lignes actives |
+| `workout_logs` | Historique des séances terminées | `id` uuid, `user_id`, `program_id` (texte, sans FK), `program_name`, `session`, `session_name`, `started_at`, `finished_at` (`timestamptz`), `duration_sec`, `sets_done`, `sets_total`, `exercises_done`, `exercises_total`, `skipped`, `exercises` (jsonb facultatif), `revision`, `created_at`, `updated_at`, `deleted_at` | complète |
+| `consents` | Consentements horodatés (P1.5) | `id` uuid, `user_id`, `type`, `version`, `granted_at`, `document_url`, `created_at` ; unique `(user_id, type, version)` | append-only (pas de `revision`/`deleted_at`) |
+
+Hors périmètre de cette migration (elles auront leurs propres migrations) :
+
+- **P4.1a** : `shares`, `share_imports` ;
+- **P5.1 / P5.2b** : `ai_conversations`, `ai_messages` ;
+- la **séance active** (`ActiveWorkout`) reste locale sur l'appareil et n'est
+  jamais stockée côté serveur ;
+- le **catalogue d'exercices** reste embarqué dans l'app (P2.1) : seule la
+  référence texte `exercise_id` est stockée.
+
+### Policies RLS (25 au total)
+
+Toutes ciblent `to authenticated` ; `anon` n'a ni policy ni privilège table.
+Chaque policy est précédée d'un `drop policy if exists`.
+
+| Table | SELECT | INSERT | UPDATE | DELETE |
+| --- | --- | --- | --- | --- |
+| `profiles` | `auth.uid() = id` | `auth.uid() = id` | `auth.uid() = id` (using + with check) | — (pas de DELETE authenticated ; suppression via `auth.users`, service_role) |
+| `user_settings` | `auth.uid() = user_id` | idem | idem | idem |
+| `programs` | `auth.uid() = user_id` | idem | idem | idem |
+| `program_sessions` | `soma_owns_program(program_id)` | idem | idem | idem |
+| `program_exercises` | `soma_owns_session(session_id)` | idem | idem | idem |
+| `workout_logs` | `auth.uid() = user_id` | idem | idem | idem |
+| `consents` | `auth.uid() = user_id` | `auth.uid() = user_id` | — (append-only) | — (append-only) |
+
+- `soma_owns_program(uuid)` et `soma_owns_session(uuid)` sont des helpers
+  `security definer set search_path = ''`, `stable`, qui vérifient
+  `auth.uid()` à travers la jointure parente. `EXECUTE` est révoqué pour
+  `public`/`anon` et accordé à `authenticated` et `service_role`.
+- Les policies lisent `auth.uid()` via `(select auth.uid())` (initPlan mis en
+  cache par PostgreSQL).
+- Les **tombstones** (`deleted_at` non NULL) restent visibles de leur
+  propriétaire : c'est nécessaire au pull P1.4a/P1.4b (propager les
+  suppressions). C'est à l'app de filtrer `deleted_at is null` pour l'affichage.
+
+### Triggers et fonctions
+
+- `set_updated_at()` (`BEFORE INSERT OR UPDATE`) : pose `updated_at = now()`
+  côté serveur, sur `profiles`, `user_settings`, `programs`, `program_sessions`,
+  `program_exercises`, `workout_logs`. Toute valeur client est écrasée.
+- `bump_revision()` (`BEFORE INSERT OR UPDATE`) : `revision = 1` à l'insertion,
+  `old.revision + 1` à chaque mise à jour serveur, sur `user_settings`,
+  `programs`, `program_sessions`, `program_exercises`, `workout_logs`.
+- `handle_new_user()` (`AFTER INSERT ON auth.users`, `security definer set
+  search_path = public`) : crée la ligne `profiles` et la ligne
+  `user_settings` avec `on conflict do nothing`. Un rattrapage idempotent
+  insère ces lignes pour d'éventuels comptes déjà présents.
+- `enforce_max_programs_per_user()`, `enforce_max_sessions_per_program()`,
+  `enforce_max_exercises_per_session()` (`BEFORE INSERT OR UPDATE OF deleted_at,
+  parent_id`) : limites 20 / 10 / 15 alignées sur `mobile/src/domain/types.ts`,
+  lignes supprimées logiquement exclues, verrou consultatif
+  (`pg_advisory_xact_lock`) par parent pour éviter les dépassements
+  concurrents. Ces fonctions sont volontairement **security invoker** : sous
+  `authenticated`, le comptage est filtré par RLS.
+- Toutes les fonctions trigger ont `EXECUTE` révoqué pour `public`, `anon` et
+  `authenticated` (les triggers n'en ont pas besoin à l'exécution).
+
+### Index notables
+
+- `(user_id, updated_at)` sur `programs`, `workout_logs` ; `(user_id)` ;
+  `updated_at` seul sur les tables enfants ; `(program_id)` et `(session_id)`.
+- Index partiels de liste : `(user_id, position)` et `(program_id, position)` /
+  `(session_id, position)` `where deleted_at is null`.
+- Index partiels de purge : `(deleted_at) where deleted_at is not null` sur
+  `programs`, `program_sessions`, `program_exercises`, `workout_logs`.
+- Index uniques partiels :
+  - `program_exercises_session_exercise_active_unique` sur
+    `(session_id, exercise_id) where deleted_at is null` : un exercice du
+    catalogue n'apparaît qu'une fois par séance active (invariant P2.3), une
+    ligne supprimée logiquement ne bloque pas un ré-ajout ;
+  - `program_sessions_program_name_active_unique` sur
+    `(program_id, lower(btrim(name))) where deleted_at is null` : noms de séance
+    uniques dans un programme (comme `hasDuplicateSessionName` côté app).
+- `consents` : l'index unique `(user_id, type, version)` couvre les recherches
+  par `user_id`.
+
+## Choix de modélisation notables
+
+1. **UUID comme clés** (`programs`, `program_sessions`, `program_exercises`,
+   `workout_logs`, `profiles`, `consents`) avec `default gen_random_uuid()` :
+   les clients P1.4 pousseront de préférence des UUID générés côté client
+   (upsert idempotent, enfants poussables dans le même lot). Les identifiants
+   locaux actuels de l'app sont des chaînes (`prog-…`, `session-1`, `ex-1`,
+   `s<horodatage>`) : **P1.3 / P2.2b devront convertir ces ids en UUID** (ou
+   maintenir une table de correspondance local → UUID) au moment de la liaison
+   au compte. C'est le principal écart à traiter par les lots suivants.
+2. **`revision`** : version serveur monotone (défaut 1, forcée à 1 à
+   l'insertion, incrémentée à chaque UPDATE). Le serveur ne fait pas encore de
+   contrôle optimiste : P1.4b pourra faire des mises à jour conditionnelles
+   (`update … where revision = <base>` via PostgREST ou RPC) et arbitrer avec
+   `updated_at`.
+3. **`workout_logs` est un instantané dénormalisé** : `program_id` est du texte
+   sans FK (couvre le programme prédéfini `full-body-maison` et survit à la
+   suppression du programme), `program_name`, `session`, `session_name` sont
+   figés au moment de la séance. `skipped` (présent dans `WorkoutLog`) a été
+   ajouté. `exercises` (jsonb, tableau) est réservé et inutilisé par le schéma
+   v3 actuel. Les contraintes reprennent exactement les invariants de
+   `workoutLogSchema` (`sets_done <= sets_total`, `sets_total > 0`,
+   `exercises_done <= exercises_total`, `skipped >= 0`, `duration_sec >= 0`).
+4. **Dates** : `started_at`/`finished_at` et `granted_at` sont des
+   `timestamptz`. L'app stocke des epoch ms : la synchro convertit ms ↔
+   `timestamptz` (ISO 8601). `duration_sec` est un entier : l'app arrondit déjà
+   avec `Math.round` ; la synchro doit arrondir défensivement au cas où un
+   export legacy contiendrait un nombre fractionnaire.
+5. **Bornes métier** : noms 1–60 après trim (`MAX_PROGRAM_NAME_LENGTH`,
+   `MAX_SESSION_NAME_LENGTH`), `sets` 1–10, `reps` 1–30 après trim, `rest`
+   0–300, `exercise_id`/`program_id`/`session` 1–64 (comme `programItemIdSchema`),
+   `duration_sec`/compteurs bornés par `check`, thème limité à
+   `auto`/`light`/`dark`.
+6. **Limites de quantité** : 20 programmes actifs par utilisateur (demandé),
+   et par cohérence 10 séances actives par programme et 15 exercices actifs par
+   séance (constantes du domaine P2.2a/P2.3). Un `deleted_at` non NULL libère
+   la place. Les triggers sont `check_violation` (SQLSTATE 23514).
+7. **`consents` append-only** : `authenticated` peut seulement lire et insérer
+   ses lignes ; retrait/rectification se fera par nouvelle version ou colonne
+   ajoutée en P1.5, suppression RGPD par cascade `auth.users` (service_role /
+   Edge Function de suppression de compte).
+8. **`profiles` sans DELETE authenticated** : évite qu'un client supprime sa
+   ligne de profil par erreur alors que le compte existe ; la suppression du
+   compte (`auth.users`) cascade sur toutes les tables.
+9. **`user_settings.timezone`** : colonne nullable prête pour P3.1, non
+   utilisée par l'app aujourd'hui.
+10. **Sélection locale non synchronisée** : `selectedSession`,
+    `selectedProgramId`, `selectedProgramSessionId` d'`AppState` ne sont pas
+    stockés côté serveur (état d'interface local). À réévaluer en P1.4a si la
+    reprise sur un second appareil le nécessite.
+11. **Sécurité des fonctions** : `handle_new_user` et les helpers RLS sont
+    `security definer` avec `search_path` maîtrisé et `EXECUTE` restreint ;
+    `soma_owns_*` ne renvoient qu'un booléen pour la ligne de l'appelant.
+
+## État et ré-application
+
+Projet cible : **`oxxdlmnhbnbvdblyafxx`** —
+`https://oxxdlmnhbnbvdblyafxx.supabase.co`. Dashboard :
+`https://supabase.com/dashboard/project/oxxdlmnhbnbvdblyafxx`.
+
+> **Interdit** : appliquer sur `nnudgmytwfmxsdwectzf` (CinéLyon production) ou
+> avec le MCP actuellement configuré qui pointe dessus. Avant toute action,
+> vérifier que la cible est bien le projet Soma (référence projet dans l'URL du
+> Dashboard / `supabase projects list`).
+
+La migration `migrations/20261225000001_soma_initial_schema.sql` est **déjà
+appliquée** sur le projet Soma `oxxdlmnhbnbvdblyafxx` (vérifications en tête de
+document) et enregistrée dans `supabase_migrations.schema_migrations`.
+
+### Future migration — CLI Supabase
+
+Pour une future migration : ajouter le fichier SQL dans `supabase/migrations/`,
+puis depuis la racine du dépôt (le mot de passe base étant renseigné dans
+`.env` racine, ignoré par git — ne jamais afficher ces variables) :
+
+```bash
+npx supabase@latest db push --remote="$DATABASE_URL" --yes
+```
+
+La commande applique les migrations en attente et les enregistre dans
+`supabase_migrations.schema_migrations`. Contrôler ensuite que
+`db push --dry-run` répond « Remote database is up to date ». Le MCP local
+reste limité à CinéLyon : ne pas l'utiliser pour Soma.
+
+### Application manuelle — Dashboard SQL Editor (projet Soma)
+
+Pour les cas manuels (ou si la CLI n'est pas disponible) :
+
+1. Ouvrir le projet Supabase **Soma** (`oxxdlmnhbnbvdblyafxx`) → SQL Editor →
+   New query.
+2. Coller l'intégralité du fichier de migration (celui-ci contient
+   `begin; … commit;` et `notify pgrst, 'reload schema';`) et exécuter.
+3. Enregistrer la migration dans l'historique (voir ci-dessous), puis lancer
+   `tests/p1_1_rls_checks.sql` (lecture seule).
+
+En local, si un jour Docker/CLI sont disponibles :
+
+```bash
+supabase start
+supabase db reset        # rejoue toutes les migrations dans l'ordre, dont 20261225000001
+# ou, sur une base locale déjà démarrée :
+supabase migration up
+```
+
+## Variables d'environnement
+
+- **`.env` racine** (ignoré par git, jamais suivi ni exposé au client) : secrets
+  **serveur uniquement** — `SUPABASE_PROJECT_REF`, `SUPABASE_URL`,
+  `SUPABASE_ANON_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
+  `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`, ainsi que `DATABASE_URL` /
+  `SUPABASE_DB_PASSWORD` (renseignés localement pour les migrations CLI, jamais
+  affichés). Voir `.env.example` racine (placeholders uniquement).
+- **`mobile/.env`** (ignoré par git) : variables `EXPO_PUBLIC_*` **publiques
+  uniquement** — `EXPO_PUBLIC_SUPABASE_URL` et
+  `EXPO_PUBLIC_SUPABASE_ANON_KEY` (clé anon JWT, remplaçable à terme par une
+  clé `sb_publishable_…`). Jamais de clé `service_role` / secret dans l'app.
+  Voir `mobile/.env.example`.
+- **`.env.example`** (racine et `mobile/`) : placeholders uniquement, versionnés.
+- **`.vercelignore`** (racine) : exclut `.env` et `.env.*` du déploiement Vercel
+  de la PWA.
+
+## Enregistrer la migration dans `supabase_migrations.schema_migrations`
+
+- La migration initiale y est déjà enregistrée : ligne
+  `20261225000001 soma_initial_schema` (vérifiée après application).
+- Avec `supabase db push` / `supabase migration up` / MCP `apply_migration`,
+  l'enregistrement est normalement fait par l'outil : vérifier simplement la
+  ligne `version = '20261225000001'` (ou la version de la nouvelle migration).
+- Après une application manuelle (Dashboard SQL Editor ou `execute_sql`), faire :
+
+```sql
+insert into supabase_migrations.schema_migrations (version, name)
+values ('20261225000001', 'soma_initial_schema')
+on conflict (version) do nothing;
+
+notify pgrst, 'reload schema';
+```
+
+Cela évite qu'un `supabase db push` ultérieur rejoue la migration (elle est
+idempotente, mais l'historique doit rester exact). Si le schéma
+`supabase_migrations` n'existe pas encore, passer par la CLI ou créer la table
+selon la documentation Supabase.
+
+### Recharger PostgREST
+
+Le cache de schéma PostgREST est rechargé :
+
+- automatiquement par la commande `notify pgrst, 'reload schema';` présente en
+  fin de migration (exécutée dans la même transaction) ;
+- ou manuellement après une modification hors migration :
+
+```sql
+notify pgrst, 'reload schema';
+```
+
+## Contrôles et tests RLS
+
+- `tests/p1_1_rls_checks.sql` : 12 requêtes `SELECT` en lecture seule
+  (existence + RLS, absence P4/P5, policies, comptage, policies anon,
+  15 triggers attendus, définitions, fonctions + `search_path` + EXECUTE,
+  index, contraintes, privilèges par rôle, commentaires). La checklist est en
+  tête de fichier.
+- Le scénario RLS à deux comptes A/B, `anon` et `service_role` est en
+  commentaire en fin de fichier. Il reste à rejouer sur une base de **test**
+  (ou dans une transaction `begin; … rollback;`) sur le schéma appliqué : A ne
+  lit/écrit jamais les lignes de B, `anon` est refusé, `service_role` passe, la
+  suppression `auth.users` cascade partout.
+- La migration a été appliquée le 25/12/2026 sur le projet Soma distant et les
+  contrôles post-application listés en tête (tables, RLS, policies, triggers,
+  `anon`/`service_role`, historique) sont passés. `tests/p1_1_rls_checks.sql`
+  et le scénario A/B n'ont pas encore été exécutés ; aucune base locale/Docker
+  n'est disponible à ce jour.
+
+## Ce qui reste pour P1.2 à P1.5
+
+- **P1.2 — Authentification optionnelle par code e-mail (OTP)** : pas de
+  changement de schéma prévu côté `public` (Supabase Auth gère `auth.users`,
+  le trigger crée `profiles`/`user_settings`). Reste : configuration Auth
+  (OTP e-mail, modèles), limitation des envois par IP/compte (Edge Function ou
+  hook), app (mode local par défaut, session dans `expo-secure-store`, écran
+  Compte, `EXPO_PUBLIC_SUPABASE_URL`/`EXPO_PUBLIC_SUPABASE_ANON_KEY`).
+- **P1.3 — Liaison local → compte et suppression** : conversion des ids
+  locaux en UUID (programmes, séances, lignes d'exercices, logs) ou table de
+  correspondance ; fusion sans perte ; Edge Function de suppression de compte
+  (service_role) qui s'appuie sur les cascades `auth.users` (et, plus tard,
+  partages/IA) ; première ligne `consents`.
+- **P1.4a — Synchronisation offline-first** : outbox locale, push en upserts
+  PostgREST sous RLS (ordre programmes → séances → exercices, logs,
+  réglages), pull incrémental par `updated_at` (curseur par table ou par
+  entité), reprise réseau, séances actives exclues.
+- **P1.4b — Conflits et tombstones** : arbitrage `revision` + `updated_at`
+  (mise à jour conditionnelle ou RPC), propagation des `deleted_at`, purge des
+  tombstones anciens (index partiels déjà prévus), tests deux appareils,
+  aucune résurrection après suppression.
+- **P1.5 — Consentement, export et pages légales** : écran de consentement et
+  insertion dans `consents`, export des données, politique de confidentialité
+  HTML, durées de conservation par table, sous-traitants ; possibilité
+  d'ajouter `revoked_at` ou une nouvelle version pour le retrait de
+  consentement.
+
+## Écarts et risques connus
+
+- **Migration appliquée, non rejouée en local** : la syntaxe a été validée par
+  l'application réelle du 25/12/2026 sur le projet Soma (`db push --remote`,
+  puis `--dry-run` → « Remote database is up to date »). Aucun `supabase db
+  reset` local n'a été exécuté (pas de Docker/CLI local) ; le premier reset
+  local restera à faire si une base locale est mise en place.
+- **Idempotence partielle** : elle couvre un rejeu complet sur une base déjà
+  migrée (tables/colonnes inchangées). Une base créée avec une version
+  antérieure du fichier ne recevrait pas les modifications de contraintes,
+  puisque `create table if not exists` ne touche pas une table existante ; en
+  cas de changement futur, créer une nouvelle migration.
+- **Ids locaux non UUID** : la conversion (ou le mapping) est à la charge de
+  P1.3/P2.2b ; les ids de logs `s<horodatage>` et `prog-…` ne sont pas des UUID.
+- **Index uniques partiels** : un `on conflict` PostgREST devra cibler
+  `(session_id, exercise_id) where deleted_at is null` (ou passer par une RPC
+  `security definer` / un upsert applicatif) ; une collision de nom de séance
+  entre deux appareils renverra 23505 et devra être traitée par P1.4b.
+- **Conflits de nom de séance** : l'index unique partiel
+  `(program_id, lower(btrim(name))) where deleted_at is null` est plus strict
+  que la seule validation app (il s'applique aussi aux écritures concurrentes
+  hors app) ; à prendre en compte dans le mapping d'erreurs de synchro.
+- **`workout_logs.exercises`** est un champ jsonb réservé sans schéma interne
+  validé (simple vérification `jsonb_typeof = 'array'`).
+- **`duration_sec` entier** : un export legacy avec une durée fractionnaire
+  doit être arrondi par la synchro.
+- **Compte Supabase actuel** : le MCP de la machine pointe sur CinéLyon ; toute
+  intervention (MCP, CLI, Dashboard) doit viser le projet Soma
+  `oxxdlmnhbnbvdblyafxx`, et aucune clé `service_role` ne doit entrer dans
+  l'app.

@@ -1,2 +1,29 @@
 .DS_Store
 .vercel
+
+# Secrets locaux (racine)
+.env
+.env.*
+!.env.example
+
+# Mobile (Expo)
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/ios/
+mobile/android/
+mobile/coverage/
+mobile/.eas/
+mobile/.env
+mobile/.env.*
+!mobile/.env.example
+mobile/expo-env.d.ts
+mobile/*.tsbuildinfo
+mobile/credentials.json
+mobile/web-build/
+mobile/.expo-shared/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision

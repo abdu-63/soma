@@ -1,0 +1,57 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- tapOn:
+    id: 'start-workout-button'
+- assertVisible: 'Pompes'
+- tapOn:
+    id: 'complete-set-button'
+- assertVisible: 'Passer le repos'
+- tapOn:
+    id: 'rest-skip'
+- assertVisible: 'Valider la série 2'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Passer cet exercice \?'
+- tapOn:
+    id: 'skip-confirm-confirm'
+- assertVisible: 'Tractions.*'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Dips entre deux chaises'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Curl biceps haltère'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Squat'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Gainage'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Pompes déclinées'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Crunch latéral au sol'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Superman'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Élévations mollets unilatérales'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Bien joué.*'
+- assertVisible: 'Séance enregistrée'
+- tapOn:
+    id: 'completion-done-button'
+- assertVisible: 'Séance B'
+- tapOn:
+    id: 'tab-progress'
+- assertVisible: 'Cette semaine'
+- assertVisible: 'Historique'
+- assertVisible: 'Aujourd’hui · Séance A'
+- assertVisible: '1 séance'

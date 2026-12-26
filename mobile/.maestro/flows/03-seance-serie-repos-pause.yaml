@@ -1,0 +1,29 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- assertVisible: 'Commencer la séance A'
+- tapOn:
+    id: 'start-workout-button'
+- assertVisible: 'Séance A · 1/10'
+- assertVisible: 'Pompes'
+- assertVisible: 'Valider la série 1'
+- tapOn:
+    id: 'complete-set-button'
+- assertVisible: 'Repos'
+- assertVisible: 'Série 2 sur 4 · Pompes'
+- assertVisible: 'Passer le repos'
+- tapOn:
+    id: 'rest-plus'
+- assertVisible: 'Passer le repos'
+- tapOn:
+    id: 'rest-skip'
+- assertVisible: 'Valider la série 2'
+- tapOn:
+    id: 'player-minimize'
+- assertVisible: 'Séance en cours'
+- assertVisible: 'Reprendre la séance'
+- tapOn:
+    id: 'start-workout-button'
+- assertVisible: 'Valider la série 2'

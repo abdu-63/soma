@@ -880,6 +880,11 @@ img, svg { display: block; }
 .setting-ic svg { width: 18px; height: 18px; }
 .setting-label strong { display: block; font-size: .93rem; font-weight: 700; letter-spacing: -.012em; }
 .setting-label div span { display: block; margin-top: 1px; font-size: .78rem; line-height: 1.35; color: var(--text-3); }
+.setting-label .setting-copy { display: block; min-width: 0; }
+.setting-label .setting-copy > span { display: block; margin-top: 1px; font-size: .78rem; line-height: 1.35; color: var(--text-3); }
+.setting-row.setting-action { width: 100%; text-align: left; color: inherit; transition: background 160ms ease; }
+.setting-row.setting-action:hover,
+.setting-row.setting-action:active { background: var(--surface-2); }
 
 .mini-seg {
   display: flex;

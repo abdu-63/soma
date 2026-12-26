@@ -1,0 +1,20 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- scrollUntilVisible:
+    element:
+      id: 'exercise-card-pompes'
+    direction: DOWN
+- tapOn:
+    id: 'exercise-card-pompes'
+- assertVisible: 'Séance A · Exercice 1 sur 10'
+- assertVisible: '4 × 8-15'
+- assertVisible: 'Repos 90 s'
+- assertVisible: 'Fermer'
+- tapOn:
+    id: 'detail-close-button'
+- assertNotVisible: 'Séance A · Exercice 1 sur 10'
+- assertVisible:
+    id: 'exercise-card-pompes'

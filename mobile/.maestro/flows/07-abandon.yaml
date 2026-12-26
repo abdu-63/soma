@@ -1,0 +1,42 @@
+appId: fr.soma.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: 'Séance A'
+- tapOn:
+    id: 'start-workout-button'
+- assertVisible: 'Pompes'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Tractions.*'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Dips entre deux chaises'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Curl biceps haltère'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Squat'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Gainage'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Pompes déclinées'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Crunch latéral au sol'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Superman'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Élévations mollets unilatérales'
+- tapOn:
+    id: 'player-skip'
+- assertVisible: 'Séance A'
+- assertVisible: 'Commencer la séance A'
+- tapOn:
+    id: 'tab-progress'
+- assertVisible: 'Aucune séance pour l’instant'

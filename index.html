@@ -23,7 +23,7 @@
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -42,6 +42,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8.1 8.1 0 1 0 10.1 10.1Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4.5 9.5v5h3.2l4.3 3.5V6L7.7 9.5H4.5ZM15.3 9.2a4 4 0 0 1 0 5.6M17.8 6.7a7.5 7.5 0 0 1 0 10.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.5v10.8M7.8 11.3 12 15.5l4.2-4.2M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
   <div class="app" id="app">
@@ -128,6 +129,12 @@
               <div><strong>Écran allumé</strong><span id="wakeLockStatus">Vérification…</span></div>
             </div>
           </div>
+          <button type="button" class="setting-row setting-action" id="exportDataBtn">
+            <span class="setting-label">
+              <span class="setting-ic"><svg aria-hidden="true"><use href="#i-download"/></svg></span>
+              <span class="setting-copy"><strong>Exporter mes données</strong><span>Télécharger un fichier JSON pour l’app mobile</span></span>
+            </span>
+          </button>
         </div>
 
         <button type="button" class="danger-link" id="clearDataBtn">
@@ -204,6 +211,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

@@ -1,8 +1,40 @@
 # Soma — carnet d’entraînement
 
-Application web de musculation simple, en français et pensée pour le téléphone : deux séances alternées **A / B**, 20 exercices illustrés (10 par séance) ciblant les différents faisceaux musculaires, suivi des séries, chrono de repos et statistiques hebdomadaires. Aucune dépendance, aucun build, aucune donnée envoyée sur Internet.
+Soma est une application personnelle de musculation en français : programme full body en deux séances alternées **A / B**, 20 exercices illustrés ciblant les différents faisceaux musculaires, suivi des séries, chrono de repos et statistiques hebdomadaires. Le projet vit désormais dans une **application mobile Expo / React Native** (`mobile/`) ; la **PWA historique** reste à la racine du dépôt et déployée sur Vercel comme version web / legacy, maintenue en ligne. L’application n’est pas publiée sur l’App Store et reste à usage personnel.
 
-## Lancer l’application
+- [Lancement](#lancement)
+- [Application mobile](#application-mobile)
+- [PWA historique](#pwa-historique)
+- [Données personnelles et usage](#données-personnelles-et-usage)
+- [Structure du dépôt](#structure-du-dépôt)
+- [Documentation](#documentation)
+
+## Lancement
+
+### Application mobile (recommandé)
+
+Prérequis : Node.js 22 et npm. Pour un dev build iOS : macOS avec Xcode ; pour Android : Android Studio et un émulateur.
+
+- **Expo Go** (test rapide, sans build) :
+
+  ```bash
+  cd mobile
+  npm ci
+  npx expo start --go
+  ```
+
+  Scanner le QR code avec Expo Go. Optionnel : copier `mobile/.env.example` vers `mobile/.env` pour renseigner les clés publiques Supabase (`EXPO_PUBLIC_*`) ; aucune n’est nécessaire aujourd’hui.
+
+- **Dev build sur appareil iOS** (l’écran allumé et les sons nécessitent un dev build) :
+
+  ```bash
+  cd mobile
+  npx expo run:ios --device
+  ```
+
+  Détails (signature, Expo Go vs dev build, Android, prebuild) dans [`mobile/README.md`](mobile/README.md).
+
+### PWA historique
 
 - **Le plus simple** : ouvrir `index.html` dans un navigateur récent (Safari, Chrome, Firefox, Edge). Tout fonctionne aussi en ouvrant le fichier directement, sans serveur.
 - **Ou avec un petit serveur local** :
@@ -15,9 +47,9 @@ Application web de musculation simple, en français et pensée pour le télépho
 
 - **Sur iPhone / Android** : « Partager → Sur l’écran d’accueil » (le manifeste et les icônes sont inclus). L’application s’ouvre alors en plein écran.
 
-## Déployer sur Vercel
+### Déploiement Vercel actuel
 
-Le projet est un site statique sans build : Vercel le sert tel quel, avec HTTPS (nécessaire au service worker) et les en-têtes définis dans `vercel.json`.
+Le déploiement Vercel sert la **PWA historique** : c’est un site statique sans build, avec HTTPS (nécessaire au service worker) et les en-têtes définis dans `vercel.json`. Le dossier `mobile/` est exclu du déploiement par `.vercelignore`.
 
 - **Depuis le tableau de bord** : pousser le dossier dans un dépôt Git, puis *Add New → Project* → importer le dépôt. Framework Preset : **Other**, Build Command : vide, Output Directory : laisser par défaut (racine).
 - **Avec la CLI** : depuis ce dossier,
@@ -27,15 +59,29 @@ Le projet est un site statique sans build : Vercel le sert tel quel, avec HTTPS 
   npx vercel --prod # production
   ```
 
-`vercel.json` configure le cache (service worker et manifeste revalidés, `assets/` et `icons/` mis en cache) et les en-têtes de sécurité ; `.vercelignore` exclut `.claude/`, `brand/` et les fichiers Markdown du déploiement.
+`vercel.json` configure le cache (service worker et manifeste revalidés, `assets/` et `icons/` mis en cache) et les en-têtes de sécurité ; `.vercelignore` exclut `.claude/`, `brand/`, `mobile/` et les fichiers Markdown du déploiement.
 
-## PWA et hors-ligne
+## Application mobile
+
+L’application mobile reprend le programme et les parcours de la PWA dans une app native Expo, avec `mobile/` comme racine.
+
+- **Stack** : Expo SDK 58, React Native 0.88, React 19, Expo Router, TypeScript strict, AsyncStorage (persistance locale derrière une interface remplaçable), Reanimated 4 et Gesture Handler. Tests Jest + React Native Testing Library ; ESLint et Prettier.
+- **Prévu** : Supabase pour les comptes optionnels, la synchronisation (programmes compris, **P2.2b**), le partage et le coach IA en **P1/P4/P5** ; coach IA spécialisé musculation sur offres gratuites **Groq / NVIDIA NIM** appelées depuis une Edge Function Supabase en **P5** ; pages légales et politique de confidentialité en **P1.5**.
+- **État actuel** : lots **P0** livrés (socle Expo, design system et thèmes, domaine et migration `fullbody.v1`, persistance AsyncStorage, écrans Séances et Progrès avec réglages dans Progrès, lecteur, repos et chrono de gainage, écran allumé / son / haptique, import des données PWA, tests et CI, flows Maestro), lots **P2.1 à P2.4** livrés (catalogue de 32 exercices avec recherche et filtres, programmes locaux prédéfinis et personnels, éditeur de séance, lecteur / historique / statistiques génériques pour tous les programmes, schéma de données v3) et **P6.1** livré (benchmark design). L’app Expo couvre tout le parcours : séances A/B, lecteur, repos, gainage, audio / haptique / écran allumé, import PWA, programmes personnalisés, création de séance et suivi des progrès. Restent à venir : **P2.2b** (synchronisation des programmes, via P1.4a), **P1** (Supabase, comptes, synchronisation, pages légales), **P3** (rappels et calendrier), **P4** (partage de programme), **P5** (coach IA) et un éventuel lot design **P6.2+**.
+- **CI mobile** : `.github/workflows/mobile-ci.yml` se déclenche sur `push` et `pull_request` touchant `mobile/**` ou le workflow ; Node 22, `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`. Aucun secret, aucune publication, aucun déploiement. Les flows Maestro (`mobile/.maestro/flows/`) sont prévus pour un lancement manuel sur simulateur iOS avec un dev build (non exécutés dans cet environnement), pas dans la CI.
+- **Pour aller plus loin** : [`mobile/README.md`](mobile/README.md) (lancement, dev build, Maestro, configuration), [`mobile/PARITY.md`](mobile/PARITY.md) (checklist de parité PWA → mobile), [`docs/PLAN-ISSUES.md`](docs/PLAN-ISSUES.md) et [`docs/SUB-ISSUES.md`](docs/SUB-ISSUES.md) (phases et lots).
+
+## PWA historique
+
+La PWA conserve son fonctionnement d’origine : aucune dépendance, aucun build, aucun framework. Elle est servie telle quelle depuis la racine du dépôt.
+
+### PWA et hors-ligne
 
 - `sw.js` précache la coquille de l’application (HTML, CSS, JS, manifeste, icônes et les 20 illustrations) et la sert hors ligne ; les navigations passent par le réseau d’abord, avec repli sur le cache.
 - Le service worker est enregistré par `app.js` au chargement de la page. Il ne s’active qu’en HTTPS ou sur `localhost` (ouvrir `index.html` en `file://` reste possible, sans hors-ligne).
 - **Mettre à jour l’application** : après modification de `index.html`, `styles.css`, `app.js` ou d’une illustration, incrémenter `CACHE_NAME` dans `sw.js` (et les paramètres `?v=` correspondants dans `index.html` et `PRECACHE_FILES`).
 
-## Ce que fait l’application
+### Ce que fait la PWA
 
 - **Séances A et B** : les 10 exercices de chaque séance (~45 min) avec leur illustration, les muscles et faisceaux ciblés, les séries/répétitions et le conseil d’exécution. La séance suivante est proposée automatiquement en alternant A → B → A.
 - **Ciblage des faisceaux** : chaque grand muscle est travaillé par plusieurs angles — abdos hauts (crunch), abdos bas (relevés de jambes), obliques (crunch latéral, rotation russe), transverse (gainage), pectoraux supérieur/moyen/inférieur (pompes déclinées, pompes, dips), deltoïdes antérieur/latéral/postérieur, triceps long/latéral, biceps/brachial, ischio-jambiers, fessiers, lombaires et mollets.
@@ -45,10 +91,10 @@ Le projet est un site statique sans build : Vercel le sert tel quel, avec HTTPS 
 - **Écran allumé** : tant que l’application est ouverte et visible, l’écran ne se met plus en veille automatiquement (Screen Wake Lock, réactivé au retour au premier plan et au toucher, requis par iOS). Sur iPhone installé sur l’écran d’accueil, iOS 18.4 minimum est nécessaire. Le verrouillage manuel et le mode faible consommation du téléphone restent prioritaires.
 - **Fin de séance** : récapitulatif (durée, séries validées, exercices terminés), enregistrement dans l’historique et proposition de la séance suivante. Passer tous les exercices sans valider de série abandonne proprement la séance.
 - **Progrès** : objectif de 3 séances par semaine, jours de la semaine, statistiques globales, historique des 8 dernières séances et repères de progression du programme.
-- **Réglages** : apparence Auto / Clair / Sombre, son de fin de repos, effacement des données avec confirmation.
-- **100 % local** : les données tiennent dans `localStorage` (clé `fullbody.v1`, conservée de l’ancien nom pour ne pas perdre les données). Aucun compte, aucun appel réseau.
+- **Réglages** : apparence Auto / Clair / Sombre, son de fin de repos, export des données (fichier JSON à importer dans l’app mobile) et effacement des données avec confirmation.
+- **100 % local** : les données tiennent dans `localStorage` (clé `fullbody.v1`, conservée de l’ancien nom pour ne pas perdre les données). Aucun compte, aucun appel réseau ; le seul transfert est l’export JSON déclenché par l’utilisateur.
 
-## Design
+### Design de la PWA
 
 Le design suit les principes du brief Apple Design :
 
@@ -59,9 +105,9 @@ Le design suit les principes du brief Apple Design :
 - **Accessibilité** : contrôles tactiles à 44 px minimum (la poignée de glissement des feuilles est une bande pleine largeur), contrastes des textes et boutons ≥ 4,5:1 dans les deux thèmes, libellés ARIA, piège de focus dans les feuilles, fermeture par Échap, focus rendu à l’élément d’origine, `aria-live` pour les messages, respect de `prefers-reduced-motion`, `prefers-reduced-transparency` et `prefers-contrast: more`. Les animations sont remplacées par des changements instantanés ou de simples fondus quand les mouvements sont réduits.
 - **Thème** : clair / sombre automatique d’après le système, ou forçable dans Réglages. Les illustrations restent sur un fond papier clair pour rester lisibles dans les deux thèmes.
 
-## Illustrations
+### Illustrations de la PWA
 
-Les 20 fichiers utilisés sont dans `assets/` au format **WebP 700 × 700** : 9 animations (12 images : pause 1 s sur chaque pose, fondu de 600 ms, boucle de 3 s) et 11 images fixes (le gainage, le rowing haltère un bras, le squat et les 8 nouveaux exercices de ciblage).
+Les 20 fichiers utilisés sont dans `assets/` au format **WebP 700 × 700** : 9 animations (12 images : pause 1 s sur chaque pose, fondu de 600 ms, boucle de 3 s) et 11 images fixes (le gainage, le rowing haltère un bras, le squat et les 8 nouveaux exercices de ciblage). Les 9 animations sont `pompes`, `tractions-pronation`, `dips`, `curl`, `pompes-diamant`, `elevations-laterales`, `triceps`, `crunch` et `releves-jambes`.
 
 | Exercice | Fichier | Séance |
 | --- | --- | --- |
@@ -87,38 +133,78 @@ Les 20 fichiers utilisés sont dans `assets/` au format **WebP 700 × 700** : 9 
 | Curl marteau haltère | `assets/curl-marteau.webp` | B |
 
 - `pompes.webp` est le GIF fourni (animé, au format WebP d’origine), conservé tel quel.
-- `pompes-pike.webp` utilise l’image de référence fournie pour la première pose et la seconde pose nettoyée de la même planche.
 - Les autres animations sont adaptées des planches du site **weighttraining.guide** : recadrage d’une pose par planche, suppression des légendes et des repères, assemblage des deux poses sur un fond blanc 700 × 700, fondu identique à celui des pompes.
 - `releves-jambes.webp` a été reconstruit avec les deux poses réalignées sur le même banc ; `rowing-haltere.webp`, `elevations-laterales.webp` et `crunch.webp` proviennent des planches one-arm row, lateral raise et crunch du même site.
 - Les 9 illustrations fixes hors gainage et rowing (squat et les 8 nouveaux exercices de ciblage) sont recadrées d’une seule pose des planches **bodyweight squat**, **decline push-up**, **lying side hip raise**, **superman**, **standing dumbbell one-leg calf raise**, **weighted Russian twist**, **one-arm dumbbell bent-over lateral raise**, **dumbbell straight-leg deadlift** et **dumbbell hammer curl**, détourées et centrées sur fond blanc 700 × 700.
+- `assets/squat-bulgare.webp` est un fichier orphelin présent dans le dossier mais non référencé par l’application ni précaché ; il ne fait pas partie des 20 illustrations.
 - **Droits** : les illustrations originales appartiennent à leurs auteurs / à weighttraining.guide. Elles conviennent ici à un usage personnel. Pour une diffusion publique de l’application, vérifie la licence des planches ou remplace les fichiers de `assets/` par des visuels dont tu détiens les droits (il suffit de conserver les mêmes noms de fichiers).
 
-## Structure
+### Structure de la PWA
 
 ```
 .
 ├── index.html              # structure de l’application et icônes SVG
 ├── styles.css              # design system, thèmes, feuilles, animations
-├── app.js                  # programme, état local, lecteur, repos, progrès
+├── app.js                  # programme, état local, lecteur, repos, progrès, export
 ├── sw.js                   # service worker (précache et hors-ligne)
-├── assets/                 # 20 illustrations (10 animées + 10 fixes)
+├── assets/                 # 20 illustrations référencées (9 animées + 11 fixes) + orphelin squat-bulgare.webp
 ├── icons/                  # icônes PWA et icône Apple
 ├── favicon.svg / favicon.ico
 ├── manifest.webmanifest
 ├── vercel.json             # en-têtes et déploiement Vercel
 ├── .vercelignore
-├── brand/                  # masters de l’icône, concepts et guide (non déployé)
-├── .claude/skills/logo-design/  # skill de design d’icône installé (non déployé)
-└── README.md
+└── brand/                  # masters de l’icône, concepts et guide (non déployé)
 ```
 
-## Icône
+### Icône
 
 L’icône est un **B** dont les deux bols sont deux plaques de fonte percées (séances A / B), en terracotta clair `#FF8259` sur tuile sombre à halo chaud — variante **Nuit chaude** retenue parmi huit propositions (`brand/variantes.png`). Elle a été conçue avec le skill [`logo-design`](https://github.com/kaankiziltug/logo-design-skill), installé dans `.claude/skills/logo-design/` ; les masters, les planches de concepts et variantes, ainsi que le guide d’utilisation sont dans `brand/` (`brand/GUIDELINES.md`).
 
-## Notes techniques
+### Notes techniques de la PWA
 
 - Aucun framework, aucun bundler : HTML, CSS et JavaScript natifs. `app.js` est un IIFE en mode strict ; `localStorage` est encapsulé dans des `try/catch` (si le stockage est indisponible, l’application continue de fonctionner en mémoire).
 - Les nouveaux exercices étant ajoutés en fin de séance, une séance déjà commencée avant la mise à jour est conservée et complétée avec les exercices manquants.
 - Les animations sont des WebP animés, pris en charge nativement par Safari 14+, Chrome, Firefox et Edge.
 - Vérifié avec Playwright sur Chromium : mobile 390 × 844 et 320 px, téléphone en paysage (667 × 375 et 844 × 390), desktop 800 × 600, thèmes clair/sombre, mouvement réduit, hors-ligne via le service worker, ouverture directe en `file://`. Les contrôles couvrent le parcours complet (glissement du sélecteur, fiche, chrono et fin naturelle du repos, pause/reprise, rechargement, fin de séance, effacement, clavier, focus, contrastes, cibles tactiles, persistance). Les scripts de test ne sont pas inclus dans le dépôt.
+
+## Données personnelles et usage
+
+- **Usage personnel, pas de publication App Store** : Soma n’est pas distribué sur l’App Store (issues #4 et #5 fermées). L’app mobile s’installe via Expo Go ou un dev build sur appareils personnels.
+- **Illustrations** : les images adaptées de weighttraining.guide sont limitées à un usage personnel. Toute diffusion publique de l’application imposerait de les remplacer (voir la section Illustrations).
+- **PWA historique** : aucune donnée n’est envoyée à un service tiers ni à un compte. Les séances et réglages restent dans le `localStorage` de l’appareil ; le seul transfert possible est l’export JSON déclenché par l’utilisateur (pour l’app mobile). Le site étant hébergé sur Vercel, la simple consultation télécharge les fichiers statiques et les requêtes normales d’hébergement sont traitées par Vercel.
+- **Application mobile** : sans compte, les données restent uniquement sur l’appareil (AsyncStorage) et l’app ne fait aucun appel réseau de données ; le seul accès externe est le lien facultatif vers weighttraining.guide ouvert à la demande. Les services en ligne prévus — comptes et synchronisation Supabase en **P1**, partage en **P4**, coach IA via une Edge Function Supabase (Groq / NVIDIA NIM) en **P5** — ne s’activeront qu’avec un compte et un consentement explicite ; la politique de confidentialité HTML et l’écran de consentement sont prévus au lot **P1.5**.
+
+## Structure du dépôt
+
+```
+.
+├── index.html, styles.css, app.js, sw.js   # PWA historique à la racine
+├── assets/, icons/, favicon.*, manifest.webmanifest
+├── vercel.json                 # cache et en-têtes Vercel (PWA)
+├── .vercelignore               # exclut .claude/, brand/, mobile/, *.md
+├── mobile/                     # application Expo / React Native
+│   ├── app/                    # routes Expo Router (onglets Séances, Progrès, programmes, éditeur de séance, lecteur)
+│   ├── src/                    # domaine (catalogue 32 exercices, programmes, schéma v3), stockage AsyncStorage, écrans, lecteur générique, feedback, thème, UI, import PWA
+│   ├── assets/                 # icônes, splash, sons, 20 illustrations
+│   ├── __tests__/              # tests Jest + RNTL
+│   ├── .maestro/               # flows e2e Maestro
+│   ├── app.json / app.config.ts / eas.json
+│   ├── README.md, PARITY.md, AGENTS.md
+│   └── package.json, tsconfig.json, …
+├── docs/                       # PLAN-ISSUES.md, SUB-ISSUES.md, DESIGN-BENCHMARK.md
+├── .github/workflows/mobile-ci.yml  # CI mobile (typecheck, lint, format, tests)
+├── brand/                      # masters de l’icône, concepts et guide
+├── .claude/skills/logo-design/ # skill de design d’icône installé
+└── README.md
+```
+
+`mobile/ios/`, `mobile/android/`, `mobile/node_modules/` et `mobile/.env` sont générés ou locaux et ignorés par Git ; les dossiers natifs ne se modifient jamais à la main (passer par `app.json` / `app.config.ts` et `npx expo prebuild`).
+
+## Documentation
+
+- [`mobile/README.md`](mobile/README.md) — lancement Expo Go, dev build, scripts, CI, Maestro, configuration.
+- [`mobile/PARITY.md`](mobile/PARITY.md) — checklist de parité PWA → mobile et écarts connus.
+- [`mobile/AGENTS.md`](mobile/AGENTS.md) — règles de travail sur l’app mobile.
+- [`docs/PLAN-ISSUES.md`](docs/PLAN-ISSUES.md) — plan complet et décisions (phases P0 à P6).
+- [`docs/SUB-ISSUES.md`](docs/SUB-ISSUES.md) — découpage en lots et critères d’acceptation.
+- [`docs/DESIGN-BENCHMARK.md`](docs/DESIGN-BENCHMARK.md) — benchmark design de référence (livré, lot P6.1).
