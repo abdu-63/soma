@@ -135,7 +135,8 @@ select '6. périmètre réel des contraintes rappels (0008)' as controle,
               and conname = 'user_settings_reminder_days_check'
               and pg_get_constraintdef(oid) ilike '%<@%'
               and pg_get_constraintdef(oid) ilike '%cardinality(reminder_days)%'
-              and pg_get_constraintdef(oid) ilike '%0, 1, 2, 3, 4, 5, 6%'
+              and pg_get_constraintdef(oid) ~*
+                  '\(0\)::smallint.*\(1\)::smallint.*\(2\)::smallint.*\(3\)::smallint.*\(4\)::smallint.*\(5\)::smallint.*\(6\)::smallint'
          )
          and exists (
            select 1 from pg_constraint

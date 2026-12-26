@@ -152,7 +152,7 @@ export function parseReminderDeepLink(url: string): WorkoutTarget | null {
   return { programId, sessionId };
 }
 
-function hashString(value: string): string {
+export function hashString(value: string): string {
   let first = 0x811c9dc5;
   let second = 0x9e3779b9;
   for (let index = 0; index < value.length; index += 1) {

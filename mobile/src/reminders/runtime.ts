@@ -5,6 +5,8 @@ import { resolveWorkoutSession, type AppState, type WorkoutTarget } from '@/doma
 import { stateStore as defaultStateStore, type StateStore } from '@/storage';
 import { asyncStorageAdapter, type StorageAdapter } from '@/storage/adapter';
 
+import { getReminderCalendarStatus, replanReminderCalendar } from './calendar';
+import { expoReminderCalendarGateway, type ReminderCalendarGateway } from './calendarGateway';
 import { expoReminderGateway, type ReminderNotificationGateway } from './notifications';
 import { applyReminderSelection, parseReminderNotificationData } from './plan';
 import { replanReminders } from './service';
@@ -14,6 +16,8 @@ export interface ReminderRuntimeOptions {
   store?: StateStore;
   storage?: StorageAdapter;
   gateway?: ReminderNotificationGateway;
+  /** Passerelle calendrier système (P3.3), injectable en tests. */
+  calendarGateway?: ReminderCalendarGateway;
   now?: () => number;
   deviceTimeZone?: () => string;
   /** Appelé quand l'utilisateur touche une notification de rappel. */
@@ -28,7 +32,12 @@ export interface ReminderRuntime {
   dispose(): void;
 }
 
-function inputKey(state: AppState): string {
+/**
+ * Empreinte des entrées de replanification (notifications + calendrier) :
+ * réglages de rappels (jours, heure, fuseau, cible), option calendrier,
+ * historique et programmes.
+ */
+export function reminderRuntimeInputKey(state: AppState, calendarEnabled = false): string {
   const latestByProgram: Record<string, [number, string]> = {};
   for (const log of state.history) {
     const previous = latestByProgram[log.programId];
@@ -38,6 +47,7 @@ function inputKey(state: AppState): string {
   }
   return JSON.stringify({
     reminders: state.reminders,
+    calendarEnabled,
     latest: latestByProgram,
     programs: state.programs.map((program) => [
       program.id,
@@ -70,32 +80,36 @@ export function startReminderRuntime(options: ReminderRuntimeOptions = {}): Remi
   const store = options.store ?? defaultStateStore;
   const storage = options.storage ?? asyncStorageAdapter;
   const gateway = options.gateway ?? expoReminderGateway;
+  const calendarGateway = options.calendarGateway ?? expoReminderCalendarGateway;
   const now = options.now ?? Date.now;
   const deviceTimeZone = options.deviceTimeZone;
 
   let disposed = false;
   let pending: Promise<void> = Promise.resolve();
-  let lastKey = inputKey(store.getState());
+  let lastKey = reminderRuntimeInputKey(store.getState(), getReminderCalendarStatus().enabled);
 
   const queueReplan = (force: boolean): Promise<void> => {
     if (disposed) return pending;
     const state = store.getState();
     if (!force) {
-      const key = inputKey(state);
+      const key = reminderRuntimeInputKey(state, getReminderCalendarStatus().enabled);
       if (key === lastKey) return pending;
       lastKey = key;
     } else {
-      lastKey = inputKey(state);
+      lastKey = reminderRuntimeInputKey(state, getReminderCalendarStatus().enabled);
     }
     pending = pending.then(async () => {
       if (disposed) return;
+      const current = store.getState();
+      const timestamp = now();
+      const zone = deviceTimeZone ? deviceTimeZone() : undefined;
       try {
         await replanReminders({
-          state: store.getState(),
+          state: current,
           storage,
           gateway,
-          now: now(),
-          deviceTimeZone: deviceTimeZone ? deviceTimeZone() : undefined,
+          now: timestamp,
+          deviceTimeZone: zone,
         });
       } catch (error) {
         // Ne jamais faire planter l'app, mais mémoriser l'échec pour l'UI.
@@ -104,6 +118,14 @@ export function startReminderRuntime(options: ReminderRuntimeOptions = {}): Remi
           error instanceof Error ? error.message : 'Erreur inconnue'
         );
       }
+      // Ne rejette jamais : les erreurs sont persistées dans le statut calendrier.
+      await replanReminderCalendar({
+        state: current,
+        storage,
+        gateway: calendarGateway,
+        now: timestamp,
+        deviceTimeZone: zone,
+      });
     });
     return pending;
   };

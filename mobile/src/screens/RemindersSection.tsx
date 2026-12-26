@@ -13,11 +13,21 @@ import {
 } from '@/domain';
 import type { ReminderSettings } from '@/domain';
 import {
+  CALENDAR_PERMISSION_ERROR_MESSAGE,
+  CALENDAR_UNAVAILABLE_MESSAGE,
+  expoReminderCalendarGateway,
   getReminderPermission,
+  hydrateReminderCalendarStatus,
   openNotificationSettings,
+  openReminderCalendarSettings,
+  recoverReminderCalendar,
+  replanReminderCalendar,
   replanReminders,
   requestReminderPermission,
+  setReminderCalendarEnabled,
+  useReminderCalendarStatus,
   useReminderReplanStatus,
+  type ReminderCalendarGateway,
   type ReminderNotificationGateway,
 } from '@/reminders';
 import { resolveReminderTimezone } from '@/reminders/occurrences';
@@ -29,6 +39,7 @@ import { updateReminderSettings, useAppState } from './appState';
 
 export interface RemindersSectionProps {
   gateway?: ReminderNotificationGateway;
+  calendarGateway?: ReminderCalendarGateway;
   deviceTimeZone?: () => string;
   now?: () => number;
 }
@@ -123,6 +134,7 @@ function StepButton({
 
 export function RemindersSection({
   gateway,
+  calendarGateway,
   deviceTimeZone = detectDeviceTimeZone,
   now = Date.now,
 }: RemindersSectionProps = {}) {
@@ -131,10 +143,16 @@ export function RemindersSection({
   const state = useAppState();
   const reminders = state.reminders;
   const replanStatus = useReminderReplanStatus();
+  const calendarStatus = useReminderCalendarStatus();
   const [explanationOpen, setExplanationOpen] = useState(false);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [calendarExplanationOpen, setCalendarExplanationOpen] = useState(false);
+  const [calendarPending, setCalendarPending] = useState(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const [calendarErrorAction, setCalendarErrorAction] = useState<'none' | 'retry'>('none');
+  const resolvedCalendarGateway = calendarGateway ?? expoReminderCalendarGateway;
 
   const timeZone = resolveReminderTimezone(reminders, deviceTimeZone());
   const programs = resolvePrograms(state.programs);
@@ -143,6 +161,15 @@ export function RemindersSection({
       ? programs.find((program) => program.id === reminders.programId)
       : undefined;
 
+  const triggerCalendarReplan = () => {
+    void replanReminderCalendar({
+      state: stateStore.getState(),
+      now: now(),
+      gateway: resolvedCalendarGateway,
+      deviceTimeZone: deviceTimeZone(),
+    });
+  };
+
   const triggerReplan = () => {
     void replanReminders({
       state: stateStore.getState(),
@@ -150,7 +177,25 @@ export function RemindersSection({
       gateway,
       deviceTimeZone: deviceTimeZone(),
     }).catch(() => undefined);
+    triggerCalendarReplan();
   };
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const record = await hydrateReminderCalendarStatus();
+      if (!active || !record.enabled) return;
+      await replanReminderCalendar({
+        state: stateStore.getState(),
+        now: now(),
+        gateway: resolvedCalendarGateway,
+        deviceTimeZone: deviceTimeZone(),
+      });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [resolvedCalendarGateway, deviceTimeZone, now]);
 
   useEffect(() => {
     let subscription: ReturnType<typeof RNAppState.addEventListener> | null = null;
@@ -159,6 +204,12 @@ export function RemindersSection({
         if (nextState !== 'active') return;
         void (async () => {
           try {
+            await replanReminderCalendar({
+              state: stateStore.getState(),
+              now: now(),
+              gateway: resolvedCalendarGateway,
+              deviceTimeZone: deviceTimeZone(),
+            });
             const permission = await getReminderPermission(gateway);
             if (permission.status !== 'granted') return;
             setPermissionMessage(null);
@@ -183,7 +234,7 @@ export function RemindersSection({
     return () => {
       subscription?.remove();
     };
-  }, [gateway, deviceTimeZone, now]);
+  }, [gateway, resolvedCalendarGateway, deviceTimeZone, now]);
 
   const applyPatch = (patch: Partial<ReminderSettings>): boolean => {
     const result = updateReminderSettings(patch);
@@ -302,8 +353,114 @@ export function RemindersSection({
     applyPatch({ timezone: reminders.timezone === null ? deviceTimeZone() : null });
   };
 
+  const calendarOptions = () => ({
+    state: stateStore.getState(),
+    now: now(),
+    gateway: resolvedCalendarGateway,
+    deviceTimeZone: deviceTimeZone(),
+  });
+
+  const enableCalendar = (): void => {
+    setCalendarError(null);
+    setCalendarErrorAction('none');
+    setCalendarPending(true);
+    void setReminderCalendarEnabled(true, calendarOptions()).finally(() => {
+      setCalendarPending(false);
+    });
+  };
+
+  const handleCalendarRecover = (): void => {
+    setCalendarError(null);
+    setCalendarErrorAction('none');
+    setCalendarPending(true);
+    void recoverReminderCalendar(calendarOptions()).finally(() => {
+      setCalendarPending(false);
+    });
+  };
+
+  const handleCalendarToggle = (next: boolean): void => {
+    setCalendarError(null);
+    setCalendarErrorAction('none');
+    if (!next) {
+      setCalendarPending(true);
+      void setReminderCalendarEnabled(false, calendarOptions()).finally(() => {
+        setCalendarPending(false);
+      });
+      return;
+    }
+    if (reminders.days.length === 0) {
+      setCalendarError('Choisis au moins un jour pour ajouter tes séances au calendrier.');
+      setCalendarErrorAction('none');
+      return;
+    }
+    setCalendarPending(true);
+    void (async () => {
+      try {
+        let permission;
+        try {
+          permission = await resolvedCalendarGateway.getPermissions();
+        } catch {
+          setCalendarError(CALENDAR_PERMISSION_ERROR_MESSAGE);
+          setCalendarErrorAction('retry');
+          return;
+        }
+        if (
+          permission.status === 'granted' ||
+          permission.status === 'unavailable' ||
+          ((permission.status === 'denied' || permission.status === 'undetermined') &&
+            !permission.canAskAgain)
+        ) {
+          await setReminderCalendarEnabled(true, calendarOptions());
+          return;
+        }
+        setCalendarExplanationOpen(true);
+      } finally {
+        setCalendarPending(false);
+      }
+    })();
+  };
+
+  const handleConfirmCalendarPermission = (): void => {
+    setCalendarExplanationOpen(false);
+    enableCalendar();
+  };
+
+  const retryCalendar = (): void => {
+    if (calendarError !== null) {
+      if (calendarErrorAction === 'retry') handleCalendarToggle(true);
+      return;
+    }
+    triggerCalendarReplan();
+  };
+
   const summaryText = describeReminderSchedule(reminders);
   const timezoneModeLabel = reminders.timezone === null ? 'automatique' : 'fixé';
+  const calendarUnavailable = calendarStatus.state === 'unavailable';
+  const calendarIssueState =
+    calendarStatus.state === 'permission' ||
+    calendarStatus.state === 'scheduling' ||
+    calendarStatus.state === 'recovery';
+  const calendarIssueKind: 'scheduling' | 'permission' | 'recovery' | 'validation' | null =
+    calendarError !== null
+      ? calendarErrorAction === 'retry'
+        ? 'scheduling'
+        : 'validation'
+      : calendarIssueState
+        ? (calendarStatus.state as 'permission' | 'scheduling' | 'recovery')
+        : null;
+  const displayedCalendarIssue =
+    calendarError ?? (calendarIssueState ? (calendarStatus.message ?? '') : null);
+  const calendarSummary = calendarPending
+    ? 'Mise à jour du calendrier…'
+    : calendarUnavailable
+      ? (calendarStatus.message ?? CALENDAR_UNAVAILABLE_MESSAGE)
+      : displayedCalendarIssue !== null
+        ? 'Erreur d’ajout au calendrier'
+        : calendarStatus.enabled
+          ? calendarStatus.state === 'scheduled' && calendarStatus.eventCount > 0
+            ? `${calendarStatus.eventCount} séance${calendarStatus.eventCount > 1 ? 's' : ''} ajoutée${calendarStatus.eventCount > 1 ? 's' : ''} à ton calendrier`
+            : (calendarStatus.message ?? 'Aucune séance ajoutée au calendrier')
+          : 'Séances non ajoutées au calendrier';
 
   return (
     <View
@@ -486,6 +643,101 @@ export function RemindersSection({
         ) : null}
       </View>
 
+      <View style={styles.group}>
+        <AppText variant="eyebrow" color="text3">
+          CALENDRIER
+        </AppText>
+        <View style={styles.calendarRow}>
+          <View
+            accessible={false}
+            style={[styles.iconBadge, { backgroundColor: colors.surface2, borderRadius: 19 }]}>
+            <Ionicons name="calendar-outline" size={18} color={colors.text2} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <AppText variant="bodyStrong" style={{ fontSize: 15, fontWeight: '700' }}>
+              Ajouter mes séances à mon calendrier
+            </AppText>
+            <AppText
+              variant="footnote"
+              color={displayedCalendarIssue !== null ? 'danger' : 'text3'}
+              testID="reminder-calendar-summary"
+              style={{ marginTop: 1 }}>
+              {calendarSummary}
+            </AppText>
+          </View>
+          <Switch
+            value={calendarUnavailable ? false : calendarStatus.enabled}
+            onValueChange={handleCalendarToggle}
+            disabled={calendarPending || calendarUnavailable}
+            accessibilityLabel="Ajouter mes séances à mon calendrier"
+            testID="reminder-calendar-switch"
+          />
+        </View>
+        <AppText variant="footnote" color="text3" style={{ lineHeight: 18 }}>
+          Soma ajoute tes prochaines séances (8 semaines) au calendrier système : calendrier dédié «
+          Soma » sur Android, calendrier par défaut en accès écriture seule sur iOS. Sur iOS 17+,
+          expo-calendar ne permet pas de les supprimer automatiquement : supprime-les dans
+          Calendrier puis confirme « J'ai supprimé les séances dans Calendrier ».
+        </AppText>
+      </View>
+
+      {displayedCalendarIssue !== null ? (
+        <View
+          style={[
+            styles.messageBox,
+            { borderRadius: radii.md, backgroundColor: colors.dangerSoft },
+          ]}>
+          <AppText
+            variant="footnote"
+            color="danger"
+            accessibilityRole="alert"
+            testID="reminder-calendar-error"
+            style={{ lineHeight: 18 }}>
+            {displayedCalendarIssue}
+          </AppText>
+          {calendarIssueKind !== 'validation' ? (
+            <View style={[styles.actionsRow, { marginTop: 8 }]}>
+              {calendarIssueKind === 'recovery' ? (
+                <Button
+                  label="J'ai supprimé les séances dans Calendrier"
+                  variant="soft"
+                  onPress={handleCalendarRecover}
+                  testID="reminder-calendar-recovery"
+                  accessibilityLabel="J'ai supprimé les séances dans Calendrier"
+                />
+              ) : null}
+              {calendarIssueKind === 'permission' && calendarStatus.canAskAgain ? (
+                <Button
+                  label="Autoriser"
+                  variant="soft"
+                  onPress={() => setCalendarExplanationOpen(true)}
+                  testID="reminder-calendar-authorize"
+                  accessibilityLabel="Autoriser l’accès au calendrier"
+                />
+              ) : null}
+              {calendarIssueKind === 'permission' && !calendarStatus.canAskAgain ? (
+                <Button
+                  label="Ouvrir les réglages"
+                  variant="soft"
+                  onPress={openReminderCalendarSettings}
+                  testID="reminder-calendar-open-settings"
+                  accessibilityLabel="Ouvrir les réglages de calendrier de l’appareil"
+                />
+              ) : null}
+              {calendarIssueKind === 'scheduling' ? (
+                <Button
+                  label="Réessayer"
+                  variant="soft"
+                  onPress={retryCalendar}
+                  testID="reminder-calendar-retry"
+                  accessibilityLabel="Réessayer d’ajouter les séances au calendrier"
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {validationMessage ? (
         <AppText
           variant="footnote"
@@ -594,6 +846,17 @@ export function RemindersSection({
       ) : null}
 
       <ConfirmDialog
+        visible={calendarExplanationOpen}
+        title="Ajouter tes séances à ton calendrier ?"
+        description="Soma ajoutera les prochaines séances planifiées (8 semaines) à ton calendrier système : calendrier dédié « Soma » sur Android, calendrier par défaut en accès écriture seule sur iOS. Aucun autre événement n’est lu ni modifié. Sur Android, désactiver l’option retire les séances ajoutées ; sur iOS 17+ en accès écriture seule, expo-calendar ne permet pas de les supprimer automatiquement : tu pourras les retirer dans Calendrier puis confirmer « J'ai supprimé les séances dans Calendrier »."
+        confirmLabel="Autoriser le calendrier"
+        cancelLabel="Plus tard"
+        onCancel={() => setCalendarExplanationOpen(false)}
+        onConfirm={handleConfirmCalendarPermission}
+        testID="reminder-calendar-dialog"
+      />
+
+      <ConfirmDialog
         visible={explanationOpen}
         title="Activer les rappels de séance ?"
         description="Soma t’enverra une notification locale les jours et à l’heure choisis. Aucune donnée n’est envoyée : tout reste sur cet appareil."
@@ -617,6 +880,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 14,
+  },
+  calendarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 44,
   },
   labelBlock: {
     flex: 1,

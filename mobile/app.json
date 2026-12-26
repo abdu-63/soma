@@ -36,6 +36,15 @@
         }
       ],
       [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "calendarPermission": "Soma ajoute tes séances planifiées à ton calendrier.",
+          "writeOnlyCalendarPermission": "Soma ajoute tes séances planifiées à ton calendrier.",
+          "remindersPermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",

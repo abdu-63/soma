@@ -3,5 +3,7 @@ export * from './plan';
 export * from './storage';
 export * from './notifications';
 export * from './service';
+export * from './calendarGateway';
+export * from './calendar';
 export * from './runtime';
 export * from './status';

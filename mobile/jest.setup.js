@@ -103,6 +103,44 @@ jest.mock('expo-notifications', () => ({
   clearLastNotificationResponse: jest.fn(),
 }));
 
+// Calendrier système (rappels P3.3) : stub contrôlable, aucun module natif requis.
+jest.mock('expo-calendar', () => ({
+  EntityTypes: { EVENT: 'event', REMINDER: 'reminder' },
+  CalendarAccessLevel: { OWNER: 'owner' },
+  SourceType: { LOCAL: 'local' },
+  getCalendarPermissions: jest.fn(async () => ({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+    expires: 'never',
+  })),
+  requestCalendarPermissions: jest.fn(async () => ({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+    expires: 'never',
+  })),
+  getCalendars: jest.fn(async () => []),
+  createCalendar: jest.fn(async (details) => ({
+    id: 'soma-calendar-id',
+    title: details?.title ?? 'Soma',
+    allowsModifications: true,
+  })),
+  getDefaultCalendarSync: jest.fn(() => ({ id: 'ios-default-calendar' })),
+  ExpoCalendar: {
+    get: jest.fn(async (id) => ({
+      id,
+      createEvent: jest.fn(async () => ({ id: 'soma-event-id' })),
+    })),
+  },
+  ExpoCalendarEvent: {
+    get: jest.fn(async (id) => ({
+      id,
+      delete: jest.fn(async () => {}),
+    })),
+  },
+}));
+
 // Presse-papiers (copie du JSON d'export) : mémoire volatile, espionnable.
 jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn(async () => true),
