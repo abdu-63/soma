@@ -3,7 +3,12 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/auth/supabase';
 import type { ThemePreference } from '@/domain';
 
-import { normalizeCloudError, type CloudErrorLike, type CloudResult } from './types';
+import {
+  normalizeCloudError,
+  type CloudErrorLike,
+  type CloudResult,
+  type ConsentRemoteStatus,
+} from './types';
 import type {
   CloudEntityRef,
   CloudProgramAggregateRow,
@@ -278,6 +283,15 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
       return { data: null, error: normalizeCloudError(error) ?? { message: 'Erreur réseau' } };
     }
   };
+
+  const runVoid = (operation: () => PromiseLike<{ error: unknown }>): Promise<CloudResult> =>
+    run(
+      async () => {
+        const result = await operation();
+        return { data: null, error: result.error };
+      },
+      () => null
+    );
 
   const notConfigured = (): CloudErrorLike => ({ message: 'Client Supabase absent' });
 
@@ -563,6 +577,60 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
         (data) => {
           const deleted = asInteger(data);
           return deleted === null ? null : { deleted };
+        }
+      );
+    },
+
+    async insertConsent(row) {
+      const rpcResult = await runVoid(() =>
+        supabaseClient.rpc('soma_accept_consent', {
+          p_type: row.type,
+          p_version: row.version,
+          p_document_url: row.document_url,
+        })
+      );
+      if (!rpcResult.error) return { data: null, error: null };
+      const code = (rpcResult.error.code ?? '').toLowerCase();
+      const message = (rpcResult.error.message ?? '').toLowerCase();
+      const missingRpc =
+        code === 'pgrst202' ||
+        code === '42883' ||
+        rpcResult.error.status === 404 ||
+        /could not find the function|function .* does not exist/.test(message);
+      if (!missingRpc) return rpcResult;
+      const insertResult = await runVoid(() => supabaseClient.from('consents').insert(row));
+      if (insertResult.error?.code === '23505') return { data: null, error: null };
+      return insertResult;
+    },
+
+    revokeConsent(type, version) {
+      return run(
+        () =>
+          supabaseClient.rpc('soma_revoke_consent', {
+            p_type: type,
+            p_version: version,
+          }),
+        (data) => {
+          const updated = asInteger(data);
+          return { updated: updated !== null && updated >= 0 ? updated : 0 };
+        }
+      );
+    },
+
+    getConsentStatus(userId, type, version) {
+      return run(
+        () =>
+          supabaseClient
+            .from('consents')
+            .select('revoked_at')
+            .eq('user_id', userId)
+            .eq('type', type)
+            .eq('version', version)
+            .maybeSingle(),
+        (data): ConsentRemoteStatus => {
+          if (!isRecord(data)) return 'missing';
+          if (data.revoked_at === null || data.revoked_at === undefined) return 'granted';
+          return 'revoked';
         }
       );
     },

@@ -183,11 +183,14 @@ describe('ProgresScreen', () => {
 
     await fireEvent.press(screen.getByTestId('clear-data-button'));
 
-    expect(screen.getByText('Effacer tes progrès ?')).toBeOnTheScreen();
+    expect(screen.getByText('Effacer les données de cet appareil ?')).toBeOnTheScreen();
     expect(
       screen.getByText(
-        'Toutes tes séances enregistrées et ta séance en cours seront supprimées. Cette action est irréversible.'
+        /Efface de cet appareil l’historique des séances, les programmes personnalisés et la séance en cours/
       )
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(/Les données de ton compte \(si connecté\) ne sont pas supprimées/)
     ).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId('confirm-dialog-cancel'));
@@ -211,7 +214,7 @@ describe('ProgresScreen', () => {
     await waitFor(() => {
       expect(screen.getByText('Aucune séance pour l’instant')).toBeOnTheScreen();
     });
-    expect(screen.getByText('Données effacées')).toBeOnTheScreen();
+    expect(screen.getByText('Données de l’appareil effacées')).toBeOnTheScreen();
   });
 
   it('annonce le toast une seule fois via le service partagé', async () => {
@@ -227,10 +230,10 @@ describe('ProgresScreen', () => {
     await fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(screen.getByText('Données effacées')).toBeOnTheScreen();
+      expect(screen.getByText('Données de l’appareil effacées')).toBeOnTheScreen();
     });
     expect(
-      announceSpy.mock.calls.filter(([message]) => message === 'Données effacées')
+      announceSpy.mock.calls.filter(([message]) => message === 'Données de l’appareil effacées')
     ).toHaveLength(1);
   });
 });

@@ -394,7 +394,8 @@ export function ProgramsScreen({ onOpenProgram, onBack }: ProgramsScreenProps = 
           variant="callout"
           color="text2"
           style={{ marginTop: spacing[12], marginHorizontal: spacing[4] }}>
-          Organise tes séances. Tout reste sur ton appareil, sans compte ni connexion.
+          Organise tes séances. Sans compte, tout reste sur ton appareil ; avec un compte
+          consentant, tes programmes sont synchronisés.
         </AppText>
 
         <SectionHead title="Programme historique" />

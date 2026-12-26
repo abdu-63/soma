@@ -1,10 +1,12 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AppState as RNAppState, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { authService } from '@/auth';
+import { accountCloudService } from '@/cloud';
 import { retryScreenAwake, useScreenAwake } from '@/feedback';
+import { purgeOrphanExportFiles } from '@/legal';
 import { RestWatcher } from '@/player/restMonitor';
 import { stateStore } from '@/storage';
 import { syncEngine } from '@/sync';
@@ -44,6 +46,7 @@ function RootNavigator() {
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="account" options={{ headerShown: false }} />
+        <Stack.Screen name="privacy" options={{ headerShown: false }} />
         <Stack.Screen name="player" options={{ presentation: 'modal', headerShown: false }} />
       </Stack>
     </>
@@ -60,8 +63,18 @@ export default function RootLayout() {
   const [initialPreference, setInitialPreference] = useState<ThemePreference>('dark');
 
   useEffect(() => {
-    void authService.init();
+    void purgeOrphanExportFiles();
+    void authService
+      .init()
+      .then(() => accountCloudService.syncPendingConsentForCurrentUser())
+      .catch(() => undefined);
+    const subscription = RNAppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void accountCloudService.syncPendingConsentForCurrentUser().catch(() => undefined);
+      }
+    });
     return () => {
+      subscription.remove();
       authService.dispose();
     };
   }, []);

@@ -18,6 +18,8 @@ import {
   type Settings,
   type WorkoutLog,
 } from '@/domain';
+import { reconcileRemoteConsent, syncPendingConsentRecord } from '@/cloud/consentSync';
+import { createStorageConsentGate, type ConsentGate } from '@/legal/consentStore';
 import { stateStore, type StateStore } from '@/storage';
 import { asyncStorageAdapter, type StorageAdapter } from '@/storage/adapter';
 
@@ -80,6 +82,8 @@ export interface SyncEngineOptions {
   now?: () => number;
   debounceMs?: number;
   backoffMs?: readonly number[];
+  /** Porte de consentement P1.5 : sans accord valide, aucun cycle réseau n'est lancé. */
+  consent?: ConsentGate;
 }
 
 type OpOutcome =
@@ -272,6 +276,7 @@ export class SyncEngine {
   private readonly now: () => number;
   private readonly debounceMs: number;
   private readonly backoffMs: readonly number[];
+  private readonly consent: ConsentGate;
 
   private started = false;
   private unsubscribeStore: (() => void) | null = null;
@@ -303,6 +308,7 @@ export class SyncEngine {
     this.now = options.now ?? Date.now;
     this.debounceMs = options.debounceMs ?? SYNC_DEBOUNCE_MS;
     this.backoffMs = options.backoffMs ?? SYNC_BACKOFF_MS;
+    this.consent = options.consent ?? createStorageConsentGate(this.storage);
   }
 
   getSnapshot = (): SyncPublicState => this.publicState;
@@ -375,6 +381,48 @@ export class SyncEngine {
     }
     this.cancelRetryTimer();
     return this.runSync('manual');
+  }
+
+  /**
+   * Applique un effacement local (Progrès → Effacer mes données) sans générer
+   * d'opération de synchronisation ni toucher au serveur : la capture est
+   * suspendue pendant l'action, puis l'outbox est vidée et le snapshot/les bases
+   * sont re-basés sur le nouvel état. `lastPulledAt` est remis à null pour qu'un
+   * pull complet puisse restituer les données du compte au prochain cycle.
+   */
+  async runLocalOnlyReset(action: () => Promise<void> | void): Promise<void> {
+    await this.persistQueue;
+    this.cancelTimers();
+    this.queuedReason = null;
+    this.suppressCapture = true;
+    try {
+      await action();
+    } finally {
+      this.suppressCapture = false;
+    }
+    const record = this.activeState;
+    if (!this.activeUserId || !record) {
+      this.emit();
+      return;
+    }
+    const state = this.store.getState();
+    const model = buildLocalSyncModel(state);
+    record.snapshot = {
+      settings: model.settingsFingerprint,
+      programs: { ...model.programs },
+      logs: { ...model.logs },
+    };
+    record.bases = emptyBases();
+    record.outbox = [];
+    record.lastPulledAt = null;
+    record.deferredProgramKeys = [];
+    record.lastError = null;
+    record.status = 'idle';
+    record.attempts = 0;
+    record.retryAt = null;
+    this.lastRunReason = null;
+    await this.persistActive();
+    this.emit();
   }
 
   /** Purge l'état de synchronisation d'un compte supprimé (RGPD). */
@@ -559,6 +607,25 @@ export class SyncEngine {
       const rawId = sessionResult.data.session?.user?.id;
       const userId = typeof rawId === 'string' && rawId.length > 0 ? rawId : null;
       if (!userId) {
+        if (this.activeUserId) this.deactivate();
+        return false;
+      }
+      await syncPendingConsentRecord(client, userId, this.storage);
+      if (generation !== this.activationGeneration) return false;
+      const remoteConsent = await reconcileRemoteConsent(client, userId, this.storage, this.now());
+      if (generation !== this.activationGeneration) return false;
+      if (remoteConsent === 'revoked') {
+        if (this.activeUserId) this.deactivate();
+        try {
+          await this.auth.clearLocalSession();
+        } catch {
+          // La session locale sera considérée comme absente au prochain démarrage.
+        }
+        return false;
+      }
+      const consentGranted = await this.consent.hasConsent(userId).catch(() => false);
+      if (generation !== this.activationGeneration) return false;
+      if (!consentGranted) {
         if (this.activeUserId) this.deactivate();
         return false;
       }
@@ -890,6 +957,27 @@ export class SyncEngine {
         this.syncing = false;
         this.emit();
         return this.cancelledResult();
+      }
+      await syncPendingConsentRecord(client, userId, this.storage);
+      if (!isCurrent()) return this.cancelledResult();
+      const remoteConsent = await reconcileRemoteConsent(client, userId, this.storage, this.now());
+      if (!isCurrent()) return this.cancelledResult();
+      if (remoteConsent === 'revoked') {
+        this.syncing = false;
+        this.emit();
+        try {
+          await this.auth.clearLocalSession();
+        } catch {
+          // La session locale sera considérée comme absente au prochain démarrage.
+        }
+        return { ok: false, reason: 'consent', error: SYNC_ERROR_MESSAGES.consentRevoked };
+      }
+      const consentGranted = await this.consent.hasConsent(userId).catch(() => false);
+      if (!isCurrent()) return this.cancelledResult();
+      if (!consentGranted) {
+        this.syncing = false;
+        this.emit();
+        return { ok: false, reason: 'consent', error: SYNC_ERROR_MESSAGES.consent };
       }
 
       if (this.reconcileOutbox(this.store.getState())) {

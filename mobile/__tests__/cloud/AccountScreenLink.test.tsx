@@ -16,7 +16,8 @@ import { stateStore } from '@/storage';
 import { ThemeProvider, useTheme } from '@/theme';
 
 import { createFakeAuthClient, makeSession } from '../../test-utils/auth';
-import { createFakeAccountCloud, createMemoryStorage } from '../../test-utils/cloud';
+import { createFakeAccountCloud } from '../../test-utils/cloud';
+import { createGrantedConsentStorage } from '../../test-utils/legal';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -98,12 +99,14 @@ function ThemeProbe() {
 }
 
 async function renderAccount(service: AuthService, cloud: AccountCloudService) {
-  return render(
+  const view = await render(
     <ThemeProvider initialPreference="light">
       <ThemeProbe />
       <AccountScreen service={service} cloud={cloud} />
     </ThemeProvider>
   );
+  await screen.findByTestId('account-signed-in');
+  return view;
 }
 
 describe('AccountScreen — liaison local → compte', () => {
@@ -120,7 +123,7 @@ describe('AccountScreen — liaison local → compte', () => {
     const { service } = await signedInService();
     const fakeCloud = createFakeAccountCloud();
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     await renderAccount(service, cloud);
@@ -145,7 +148,7 @@ describe('AccountScreen — liaison local → compte', () => {
     const snapshot = JSON.stringify(stateStore.getState());
     const { service } = await signedInService();
     const fakeCloud = createFakeAccountCloud();
-    const storage = createMemoryStorage();
+    const storage = createGrantedConsentStorage();
     const cloud = new AccountCloudService(fakeCloud.client, {
       storage,
       now: () => NOW,
@@ -200,7 +203,7 @@ describe('AccountScreen — liaison local → compte', () => {
     stateStore.setState(state);
     await stateStore.flush();
     const fingerprint = getLocalLinkSummary(state, { userId: 'user-1' }).fingerprint;
-    const storage = createMemoryStorage({
+    const storage = createGrantedConsentStorage({
       [ACCOUNT_LINK_STORAGE_KEY]: JSON.stringify({
         userId: 'user-1',
         linkedAt: NOW,
@@ -235,7 +238,7 @@ describe('AccountScreen — liaison local → compte', () => {
       error: { status: 0, message: 'Network request failed' },
     });
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     const announce = jest
@@ -268,7 +271,7 @@ describe('AccountScreen — liaison local → compte', () => {
     const { service } = await signedInService();
     const fakeCloud = createFakeAccountCloud();
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     jest.spyOn(cloud, 'linkLocalData').mockRejectedValueOnce(new Error('boom inattendu'));
@@ -295,7 +298,7 @@ describe('AccountScreen — liaison local → compte', () => {
     const { service } = await signedInService();
     const fakeCloud = createFakeAccountCloud();
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     jest.spyOn(cloud, 'loadLinkRecord').mockRejectedValueOnce(new Error('storage illisible'));
@@ -328,7 +331,7 @@ describe('AccountScreen — suppression de compte', () => {
     const fakeCloud = createFakeAccountCloud();
     const clearSpy = jest.spyOn(stateStore, 'clear');
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     await renderAccount(service, cloud);
@@ -351,7 +354,7 @@ describe('AccountScreen — suppression de compte', () => {
     await stateStore.flush();
     const { service, fakeAuth } = await signedInService();
     const fakeCloud = createFakeAccountCloud();
-    const storage = createMemoryStorage({
+    const storage = createGrantedConsentStorage({
       [ACCOUNT_LINK_STORAGE_KEY]: JSON.stringify({
         userId: 'user-1',
         linkedAt: NOW,
@@ -391,7 +394,7 @@ describe('AccountScreen — suppression de compte', () => {
     fakeAuth.signOut.mockRejectedValueOnce(new Error('stockage session cassé'));
     const fakeCloud = createFakeAccountCloud();
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     await renderAccount(service, cloud);
@@ -418,7 +421,7 @@ describe('AccountScreen — suppression de compte', () => {
     const fakeCloud = createFakeAccountCloud();
     const clearSpy = jest.spyOn(stateStore, 'clear');
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     jest.spyOn(cloud, 'deleteOwnAccount').mockRejectedValueOnce(new Error('boom inattendu'));
@@ -454,7 +457,7 @@ describe('AccountScreen — suppression de compte', () => {
     });
     const clearSpy = jest.spyOn(stateStore, 'clear');
     const cloud = new AccountCloudService(fakeCloud.client, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     await renderAccount(service, cloud);
@@ -482,7 +485,7 @@ describe('AccountScreen — suppression de compte', () => {
     const { service, fakeAuth } = await signedInService();
     const clearSpy = jest.spyOn(stateStore, 'clear');
     const cloud = new AccountCloudService(null, {
-      storage: createMemoryStorage(),
+      storage: createGrantedConsentStorage(),
       now: () => NOW,
     });
     await renderAccount(service, cloud);

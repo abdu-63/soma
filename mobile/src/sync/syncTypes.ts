@@ -140,7 +140,7 @@ export type SyncRunResult =
   | { ok: true; pushed: number; pulled: number; conflicts: number }
   | {
       ok: false;
-      reason: 'unconfigured' | 'noSession' | 'cancelled' | 'error';
+      reason: 'unconfigured' | 'noSession' | 'consent' | 'cancelled' | 'error';
       error: string | null;
       errorKind?: SyncErrorKind;
     };

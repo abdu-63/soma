@@ -4,15 +4,33 @@ Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
 
-> **État au 26/12/2026 — migrations 0001 à 0005 APPLIQUÉES** : la migration
-> P1.4b `20261226000005_p1_4b_conflicts.sql` (RPC
+> **État au 26/12/2026 — migrations 0001 à 0006 APPLIQUÉES et vérifiées ;
+> correctif P1.5 `0007` PRÉPARÉ, NON APPLIQUÉ** : `20261226000006_p1_5_consents_export.sql`
+> (colonne `consents.revoked_at`, RPC `soma_accept_consent` / `soma_revoke_consent`)
+> est appliquée sur le projet Soma `oxxdlmnhbnbvdblyafxx`. Le correctif de revue
+> `20261226000007_p1_5_fixes.sql` (portée multi-versions : accepter une version
+> révoque les versions antérieures actives ; retrait sans version = toutes les
+> versions actives) est préparé et reste à pousser par le coordinateur
+> (`npx supabase@latest db push --remote="$DATABASE_URL" --yes`), puis
+> `tests/p1_5_checks.sql` rejoué (contrôle 5 `OK` après 0007). `tests/p1_5_checks.sql`
+> a été corrigé (détection `search_path` via `proconfig`) et exécuté en lecture
+> seule sur la base réelle : contrôles 1 à 4 et 6 à 8 `OK`, contrôle 5
+> `A_APPLIQUER_0007` tant que 0007 n'est pas appliquée ; la 0007 a été validée
+> en transaction annulée (`begin; … rollback;`) : les 8 contrôles passent. Les
+> placeholders légaux `[À COMPLÉTER : …]` de `privacy.html` / `mentions-legales.html`
+> restent à renseigner par l'utilisateur.
+>
+> **État au 26/12/2026 — migrations 0001 à 0006 APPLIQUÉES et vérifiées** : la
+> migration P1.4b `20261226000005_p1_4b_conflicts.sql` (RPC
 > `soma_purge_tombstones(p_retention_days integer default 30)`) est appliquée
-> sur le projet Soma `oxxdlmnhbnbvdblyafxx`. Les correctifs de revue P1.4b
-> (créations concurrentes à ids déterministes, plafonnement des quotas,
-> programme vide, marqueur « déjà synchronisé ») sont **purement mobiles** :
-> aucune migration 0006 n'est nécessaire. `tests/p1_4b_checks.sql` (lecture
-> seule) reste à rejouer / consulter après application. Le mobile P1.4b tolère
-> toujours l'absence de la RPC (ignorée si `42883`/`PGRST202`).
+> sur le projet Soma `oxxdlmnhbnbvdblyafxx`, ainsi que la migration P1.5
+> `20261226000006_p1_5_consents_export.sql` (voir encadré ci-dessus). Les
+> correctifs de revue P1.4b (créations concurrentes à ids déterministes,
+> plafonnement des quotas, programme vide, marqueur « déjà synchronisé ») sont
+> **purement mobiles** : aucun objet 0006 n'était nécessaire pour P1.4b (0006 =
+> P1.5). `tests/p1_4b_checks.sql` (lecture seule) reste à rejouer / consulter.
+> Le mobile P1.4b tolère toujours l'absence de la RPC (ignorée si
+> `42883`/`PGRST202`).
 >
 > **État au 26/12/2026 — migrations 0001 à 0004 APPLIQUÉES et vérifiées** :
 > sur le projet Soma `oxxdlmnhbnbvdblyafxx`, `20261226000001`
@@ -64,10 +82,13 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | `migrations/20261226000003_p1_4a_sync_support.sql` | Migration P1.4a, idempotente et transactionnelle : `client_key` sur `program_sessions`/`program_exercises` + index uniques partiels par parent, rattrapage `client_key` NULL (`programs`, `workout_logs`), triggers de propagation `updated_at` enfants → parent, RPC `soma_sync_server_time()`. **Appliquée.** |
 | `migrations/20261226000004_p1_4a_fixes.sql` | Correctifs post-revue P1.4a : défaut `user_settings.theme = 'dark'` + `handle_new_user()` + rattrapage des lignes `auto/true/revision 1` ; `set_updated_at()` et triggers de propagation en `clock_timestamp()` avec garde `is distinct from` (aucun UPDATE parent inutile). **Appliquée et vérifiée.** |
 | `migrations/20261226000005_p1_4b_conflicts.sql` | Migration P1.4b, idempotente et transactionnelle : RPC `soma_purge_tombstones(p_retention_days integer default 30)` (`security definer`, `search_path = ''`, par utilisateur, suppression physique des tombstones plus vieux que la rétention, défaut 30 jours, bornes 1–3650). **Appliquée.** |
+| `migrations/20261226000006_p1_5_consents_export.sql` | Migration P1.5 **appliquée et vérifiée**, idempotente et transactionnelle : colonne `consents.revoked_at timestamptz`, RPC `soma_accept_consent(p_type, p_version, p_document_url)` (upsert contrôlé par `auth.uid()`, réactive après retrait) et `soma_revoke_consent(p_type, p_version)` (horodate le retrait, retourne le nombre de lignes). Aucun changement de policy : `consents` reste append-only en accès direct (`SELECT` + `INSERT`). |
+| `migrations/20261226000007_p1_5_fixes.sql` | Correctif P1.5 **PRÉPARÉ, NON APPLIQUÉ**, idempotent et transactionnel : `soma_accept_consent` révoque les versions antérieures actives du même type avant l'upsert ; `soma_revoke_consent` sans version (`p_version default null`) révoque toutes les versions actives du type. Policies et privilèges table inchangés. |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
 | `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
 | `tests/p1_4a_checks.sql` | Contrôles **en lecture seule** P1.4a (0003 + 0004) : colonnes/contraintes `client_key` des enfants, index uniques partiels par parent, absence de `client_key` NULL sur `programs`/`workout_logs`, triggers de propagation, privilèges de `soma_sync_server_time()`, corps `clock_timestamp()` / `is distinct from`, défaut `theme='dark'`, et scénario comportemental commenté (INSERT/UPDATE enfant sous RLS → parent + RPC timestamptz). |
 | `tests/p1_4b_checks.sql` | Contrôles **en lecture seule** P1.4b (0005) : signature/retour, `security definer` + `search_path` vide + corps de purge, privilèges `anon`/`authenticated`/`service_role`, index de purge/unicité et triggers de révision attendus, scénario comportemental commenté. |
+| `tests/p1_5_checks.sql` | Contrôles **en lecture seule** P1.5 (0006 + 0007) : colonne `revoked_at`, signatures/`security definer`/`search_path` (`proconfig`)/privilèges des RPC `soma_accept_consent` et `soma_revoke_consent`, corps upsert + retrait, portée multi-versions de l'accord (0007) et du retrait sans version, policies append-only et privilèges de `consents`, scénario comportemental commenté. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -84,7 +105,7 @@ uniquement ce que les policies autorisent ; `service_role` : tout, bypass RLS).
 | `program_sessions` | Séances d'un programme | `id` uuid, `program_id` (cascade), `name` (1–60), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 10 actives par programme (trigger) ; nom unique par programme (index partiel) |
 | `program_exercises` | Lignes d'exercices d'une séance | `id` uuid, `session_id` (cascade), `exercise_id` (texte, catalogue local), `sets` (1–10), `reps` (1–30), `rest` (0–300), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 15 actifs par séance (trigger) ; unique partiel `(session_id, exercise_id)` sur lignes actives |
 | `workout_logs` | Historique des séances terminées | `id` uuid, `user_id`, `program_id` (texte, sans FK), `program_name`, `session`, `session_name`, `started_at`, `finished_at` (`timestamptz`), `duration_sec`, `sets_done`, `sets_total`, `exercises_done`, `exercises_total`, `skipped`, `exercises` (jsonb facultatif), `revision`, `created_at`, `updated_at`, `deleted_at` | complète |
-| `consents` | Consentements horodatés (P1.5) | `id` uuid, `user_id`, `type`, `version`, `granted_at`, `document_url`, `created_at` ; unique `(user_id, type, version)` | append-only (pas de `revision`/`deleted_at`) |
+| `consents` | Consentements horodatés (P1.5) | `id` uuid, `user_id`, `type`, `version`, `granted_at`, `document_url`, `created_at`, `revoked_at` (0006 appliquée) ; unique `(user_id, type, version)` | append-only en accès direct ; accord/retrait via RPC 0006/0007 |
 
 Hors périmètre de cette migration (elles auront leurs propres migrations) :
 
@@ -198,10 +219,12 @@ Chaque policy est précédée d'un `drop policy if exists`.
    et par cohérence 10 séances actives par programme et 15 exercices actifs par
    séance (constantes du domaine P2.2a/P2.3). Un `deleted_at` non NULL libère
    la place. Les triggers sont `check_violation` (SQLSTATE 23514).
-7. **`consents` append-only** : `authenticated` peut seulement lire et insérer
-   ses lignes ; retrait/rectification se fera par nouvelle version ou colonne
-   ajoutée en P1.5, suppression RGPD par cascade `auth.users` (service_role /
-   Edge Function de suppression de compte).
+7. **`consents` append-only en accès direct** : `authenticated` peut seulement
+   lire et insérer ses lignes ; les migrations P1.5 `0006` (appliquée, colonne
+   `revoked_at` et RPC `soma_accept_consent` / `soma_revoke_consent`) et `0007`
+   (préparée, portée multi-versions) ajoutent deux RPC `security definer`
+   contrôlées par `auth.uid()` ; suppression RGPD par cascade `auth.users`
+   (service_role / RPC `delete_own_account`).
 8. **`profiles` sans DELETE authenticated** : évite qu'un client supprime sa
    ligne de profil par erreur alors que le compte existe ; la suppression du
    compte (`auth.users`) cascade sur toutes les tables.
@@ -421,8 +444,8 @@ Implémentation mobile livrée (`mobile/src/sync/**`, `mobile/src/cloud/syncClie
 `syncTypes.ts`, carte Synchronisation de `AccountScreen.tsx`, faux serveur
 `test-utils/sync.ts`, tests `__tests__/sync/syncConflicts.test.ts` et
 `__tests__/sync/syncProgramReconcile.test.ts`) et migration serveur
-`20261226000005_p1_4b_conflicts.sql` **appliquée** (aucune migration 0006
-nécessaire pour les correctifs de revue P1.4b).
+`20261226000005_p1_4b_conflicts.sql` **appliquée** (aucun objet 0006 nécessaire
+pour les correctifs de revue P1.4b ; 0006 = P1.5, 0007 = correctif P1.5).
 
 #### Concurrence optimiste (CAS)
 
@@ -571,6 +594,57 @@ nécessaire pour les correctifs de revue P1.4b).
   PostgREST) ; les programmes distants au-delà de la limite de 20 programmes
   actifs sont écartés au merge. Les triggers de propagation ajoutent des
   UPDATE parents uniquement quand l'enfant a réellement changé (garde 0004).
+
+## P1.5 — consentements, export et pages légales (0006 appliquée, 0007 à appliquer)
+
+- **Migration `migrations/20261226000006_p1_5_consents_export.sql` (APPLIQUÉE)** :
+  - `consents.revoked_at timestamptz` nullable (date de retrait, heure serveur) ;
+  - RPC `public.soma_accept_consent(p_type text, p_version text, p_document_url text default null)`
+    (`returns void`, `security definer`, `search_path = ''`) : valide `auth.uid()`,
+    type (1–64), version (1–32), URL (≤ 2048, `^https?://`), puis
+    `insert … on conflict (user_id, type, version) do update set granted_at = clock_timestamp(), revoked_at = null, document_url = excluded.document_url` ;
+  - RPC `public.soma_revoke_consent(p_type text, p_version text default null)`
+    (`returns integer`, `security definer`, `search_path = ''`) : pose
+    `revoked_at = clock_timestamp()` sur les lignes actives de `auth.uid()`
+    pour le type (et la version si fournie), retourne le nombre de lignes ;
+  - `EXECUTE` réservé à `authenticated` et `service_role` (`public`/`anon` révoqués) ;
+  - policies et privilèges directs de `consents` inchangés (append-only :
+    `SELECT` + `INSERT` seulement pour `authenticated`).
+- **Correctif `migrations/20261226000007_p1_5_fixes.sql` (PRÉPARÉ, NON APPLIQUÉ)** :
+  - `soma_accept_consent` révoque d'abord les versions antérieures encore actives
+    du même type (`version <> v_version and revoked_at is null`) puis upsert la
+    version acceptée : accepter une nouvelle version ne laisse aucune ancienne
+    version active, y compris en cas de refus ultérieur d'une version suivante ;
+  - `soma_revoke_consent(p_type, p_version default null)` : `p_version = null`
+    révoque toutes les versions actives du type (le mobile appelle désormais
+    toujours le retrait sans version) ; `updated = 0` est traité comme « aucune
+    version active côté serveur » ;
+  - signatures, `search_path`, privilèges et policies inchangés.
+- **Côté mobile** (`mobile/src/legal/**`, `mobile/src/cloud/**`, `mobile/src/sync/**`, `mobile/src/screens/**`) :
+  accord local `soma.consent.v1` + envoi `insertConsent` (RPC 0006/0007, repli
+  sur `insert into consents` P1.1 uniquement si la RPC est absente —
+  `42883`/`PGRST202`/404/« could not find the function » — `23505` traité comme
+  déjà enregistré) ; retrait local + `revokeConsent(type, null)` (toutes versions
+  actives ; preuve locale conservée et resynchronisée plus tard si le serveur
+  échoue) ; **resynchronisation de l'accord ou du retrait en attente** au
+  démarrage, au retour au premier plan et avant le push du `SyncEngine`
+  (`activateForCurrentSession` + début de cycle) ; **vérification de l'état
+  serveur** (`consents.revoked_at`) avant chaque cycle : un retrait fait sur un
+  autre appareil marque la preuve locale `revoked`, déconnecte la session
+  (clearLocalSession) et refuse le cycle sans push/pull. L'export cloud lit
+  `user_settings`, `programs` (agrégat), `workout_logs` et `consents`
+  (`select *` pour tolérer l'absence de `revoked_at` avant 0006) et n'est
+  inclus que si connecté **et** consenti (`cloud.status = no_consent` sinon).
+- **Contrôles** : `tests/p1_5_checks.sql` corrigé (détection `search_path` via
+  `proconfig`, arguments par défaut vérifiés) et exécuté en lecture seule sur la
+  base réelle : contrôles 1–4 et 6–8 `OK`, contrôle 5 `A_APPLIQUER_0007` avant
+  0007. La 0007 a été testée en transaction annulée (`begin; … rollback;`) :
+  les 8 contrôles passent, ainsi que le scénario multi-versions (accord v1 →
+  accord v2 révoque v1 → retrait sans version → ré-accord).
+- **Après application de 0007** : rejouer `tests/p1_5_checks.sql` (les 8
+  contrôles `OK`) et le scénario commenté (accord → retrait → ré-accord →
+  isolation A/B). Les placeholders légaux `[À COMPLÉTER : …]` dans
+  `privacy.html` / `mentions-legales.html` restent à renseigner par l'utilisateur.
 
 ## État et ré-application
 
@@ -832,14 +906,25 @@ notify pgrst, 'reload schema';
   programme si plus aucune séance, déblocage des programmes différés sans
   boucle de `followup`, affichage du nombre de conflits du dernier cycle, tests
   deux appareils + tests purs `uniqueSessionName`/`reconcileProgramAggregate`).
-  Migration `20261226000005` **appliquée** ; aucun objet 0006 nécessaire :
-  reste à exécuter `tests/p1_4b_checks.sql` et rejouer le scénario commenté
-  (transaction annulée / base de test).
-- **P1.5 — Consentement, export et pages légales** : écran de consentement et
-  insertion dans `consents`, export des données, politique de confidentialité
-  HTML, durées de conservation par table, sous-traitants ; possibilité
-  d'ajouter `revoked_at` ou une nouvelle version pour le retrait de
-  consentement.
+  Migration `20261226000005` **appliquée** ; aucun objet 0006 nécessaire pour
+  P1.4b (0006 = P1.5) : reste à exécuter `tests/p1_4b_checks.sql` et rejouer le
+  scénario commenté (transaction annulée / base de test).
+- **P1.5 — Consentement, export et pages légales** : **livré côté mobile et
+  pages HTML** (`privacy.html`, `mentions-legales.html` à la racine, liens dans
+  la PWA, README racine) : écran de consentement (acceptation locale + serveur,
+  refus = suppression du compte côté serveur si possible + mode local, retrait
+  multi-versions = enregistrement + déconnexion + synchro suspendue,
+  resynchronisation hors ligne et détection de retrait multi-appareils), export
+  JSON local/cloud avec preuve de consentement, partage puis suppression du
+  fichier temporaire, copie JSON (`expo-clipboard`), effacement local sans
+  tombstones, section Confidentialité dans Compte et route `/privacy` avec
+  mentions légales intégrées, durées de conservation par table, sous-traitants
+  et transferts documentés. **Reste à faire par le coordinateur** : appliquer la
+  migration `20261226000007_p1_5_fixes.sql` (préparée) sur le projet Soma
+  `oxxdlmnhbnbvdblyafxx` (0001 à 0006 déjà appliquées), puis rejouer
+  `tests/p1_5_checks.sql` et le scénario commenté. Renseigner aussi les
+  placeholders `[À COMPLÉTER : …]` (éditeur, e-mail de contact) dans les deux
+  pages HTML.
 
 ## Écarts et risques connus
 

@@ -3,17 +3,28 @@ import type { Session } from '@supabase/supabase-js';
 
 import type {
   AccountCloudClient,
+  CloudExportConsent,
+  CloudExportData,
   CloudResult,
+  ConsentRemoteStatus,
+  ConsentRow,
   ExistingProgramKey,
   ExistingProgramSession,
   ExistingUserSettings,
   ProgramExerciseRow,
   ProgramRow,
   ProgramSessionRow,
+  RevokeConsentResult,
   UserSettingsRow,
   WorkoutLogRow,
 } from '@/cloud';
 import type { StorageAdapter } from '@/storage';
+
+export interface FakeConsentRecord extends ConsentRow {
+  id: string;
+  revoked_at: string | null;
+  created_at: string;
+}
 
 export interface FakeCloudState {
   settings: UserSettingsRow[];
@@ -21,6 +32,7 @@ export interface FakeCloudState {
   sessions: (ProgramSessionRow & { id: string })[];
   exercises: ProgramExerciseRow[];
   logs: WorkoutLogRow[];
+  consents: FakeConsentRecord[];
 }
 
 export interface CreateFakeCloudOptions {
@@ -41,6 +53,7 @@ export function createFakeAccountCloud(options: CreateFakeCloudOptions = {}) {
     sessions: [],
     exercises: [],
     logs: [],
+    consents: [],
   };
 
   const getSession = jest.fn(async () => ({
@@ -135,8 +148,157 @@ export function createFakeAccountCloud(options: CreateFakeCloudOptions = {}) {
   );
 
   const deleteOwnAccount = jest.fn(async (): Promise<CloudResult> => {
+    state.consents = state.consents.filter((item) => item.user_id !== userId);
     return { data: null, error: null };
   });
+
+  const insertConsent = jest.fn(async (row: ConsentRow): Promise<CloudResult> => {
+    const nowIso = new Date().toISOString();
+    for (const item of state.consents) {
+      if (
+        item.user_id === row.user_id &&
+        item.type === row.type &&
+        item.version !== row.version &&
+        item.revoked_at === null
+      ) {
+        item.revoked_at = nowIso;
+      }
+    }
+    const existing = state.consents.find(
+      (item) =>
+        item.user_id === row.user_id && item.type === row.type && item.version === row.version
+    );
+    if (existing) {
+      existing.granted_at = row.granted_at;
+      existing.document_url = row.document_url;
+      existing.revoked_at = null;
+    } else {
+      state.consents.push({
+        ...row,
+        id: nextId('consent'),
+        revoked_at: null,
+        created_at: row.granted_at,
+      });
+    }
+    return { data: null, error: null };
+  });
+
+  const revokeConsent = jest.fn(
+    async (type: string, version: string | null): Promise<CloudResult<RevokeConsentResult>> => {
+      let updated = 0;
+      for (const item of state.consents) {
+        if (
+          item.user_id === userId &&
+          item.type === type &&
+          (version === null || item.version === version) &&
+          item.revoked_at === null
+        ) {
+          item.revoked_at = new Date().toISOString();
+          updated += 1;
+        }
+      }
+      return { data: { updated }, error: null };
+    }
+  );
+
+  const getConsentStatus = jest.fn(
+    async (
+      ownerId: string,
+      type: string,
+      version: string
+    ): Promise<CloudResult<ConsentRemoteStatus>> => {
+      const existing = state.consents.find(
+        (item) => item.user_id === ownerId && item.type === type && item.version === version
+      );
+      if (!existing) return { data: 'missing', error: null };
+      return { data: existing.revoked_at === null ? 'granted' : 'revoked', error: null };
+    }
+  );
+
+  const fetchExportData = jest.fn(
+    async (ownerId: string): Promise<CloudResult<CloudExportData>> => {
+      const settingsRow = state.settings.find((item) => item.user_id === ownerId);
+      const programs = state.programs
+        .filter((program) => program.user_id === ownerId)
+        .map((program) => ({
+          id: program.id,
+          client_key: program.client_key,
+          name: program.name,
+          position: program.position,
+          created_at: new Date(0).toISOString(),
+          updated_at: new Date(0).toISOString(),
+          deleted_at: null,
+          sessions: state.sessions
+            .filter((session) => session.program_id === program.id)
+            .map((session) => ({
+              id: session.id,
+              client_key: null,
+              name: session.name,
+              position: session.position,
+              deleted_at: null,
+              exercises: state.exercises
+                .filter((exercise) => exercise.session_id === session.id)
+                .map((exercise) => ({
+                  id: `${exercise.session_id}-${exercise.exercise_id}`,
+                  client_key: null,
+                  exercise_id: exercise.exercise_id,
+                  sets: exercise.sets,
+                  reps: exercise.reps,
+                  rest: exercise.rest,
+                  position: exercise.position,
+                  deleted_at: null,
+                })),
+            })),
+        }));
+      const workoutLogs = state.logs
+        .filter((log) => log.user_id === ownerId)
+        .map((log) => ({
+          id: `${log.user_id}-${log.client_key}`,
+          client_key: log.client_key,
+          program_id: log.program_id,
+          program_name: log.program_name,
+          session: log.session,
+          session_name: log.session_name,
+          started_at: log.started_at,
+          finished_at: log.finished_at,
+          duration_sec: log.duration_sec,
+          sets_done: log.sets_done,
+          sets_total: log.sets_total,
+          exercises_done: log.exercises_done,
+          exercises_total: log.exercises_total,
+          skipped: log.skipped,
+          updated_at: log.finished_at,
+          deleted_at: null,
+        }));
+      const consents: CloudExportConsent[] = state.consents
+        .filter((item) => item.user_id === ownerId)
+        .map((item) => ({
+          id: item.id,
+          type: item.type,
+          version: item.version,
+          granted_at: item.granted_at,
+          revoked_at: item.revoked_at,
+          document_url: item.document_url,
+          created_at: item.created_at,
+        }));
+      return {
+        data: {
+          settings: settingsRow
+            ? {
+                theme: settingsRow.theme,
+                sound: settingsRow.sound,
+                updated_at: null,
+                deleted_at: null,
+              }
+            : null,
+          programs,
+          workoutLogs,
+          consents,
+        },
+        error: null,
+      };
+    }
+  );
 
   const client: AccountCloudClient = {
     auth: { getSession },
@@ -151,6 +313,10 @@ export function createFakeAccountCloud(options: CreateFakeCloudOptions = {}) {
     listWorkoutLogClientKeys,
     insertWorkoutLogs,
     deleteOwnAccount,
+    insertConsent,
+    revokeConsent,
+    getConsentStatus,
+    fetchExportData,
   };
 
   return {
@@ -169,6 +335,10 @@ export function createFakeAccountCloud(options: CreateFakeCloudOptions = {}) {
       listWorkoutLogClientKeys,
       insertWorkoutLogs,
       deleteOwnAccount,
+      insertConsent,
+      revokeConsent,
+      getConsentStatus,
+      fetchExportData,
     },
     setUserId: (next: string | null) => {
       userId = next;

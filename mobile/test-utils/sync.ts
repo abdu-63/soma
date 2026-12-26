@@ -10,6 +10,9 @@ import type {
   CloudProgramSessionRow,
   CloudUserSettingsRow,
   CloudWorkoutLogRow,
+  ConsentRemoteStatus,
+  ConsentRow,
+  RevokeConsentResult,
   SyncCloudClient,
   SyncExerciseInsert,
   SyncExerciseUpdate,
@@ -128,12 +131,19 @@ export interface SeedLogInput {
   skipped?: number;
 }
 
+export interface FakeSyncConsentRecord extends ConsentRow {
+  id: string;
+  revoked_at: string | null;
+  created_at: string;
+}
+
 export interface FakeSyncServerState {
   settings: FakeSettingsRecord[];
   programs: FakeProgramRecord[];
   sessions: FakeSessionRecord[];
   exercises: FakeExerciseRecord[];
   logs: FakeLogRecord[];
+  consents: FakeSyncConsentRecord[];
 }
 
 export interface CreateFakeSyncServerOptions {
@@ -172,6 +182,7 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
     sessions: [],
     exercises: [],
     logs: [],
+    consents: [],
   };
 
   const nextId = (prefix: string): string => {
@@ -907,6 +918,78 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
     }
   );
 
+  const insertConsent = jest.fn(
+    async (row: ConsentRow): Promise<{ data: null; error: CloudErrorLike | null }> => {
+      if (offline) return offlineResult<null>();
+      const nowTimestamp = nextTimestamp();
+      for (const item of state.consents) {
+        if (
+          item.user_id === row.user_id &&
+          item.type === row.type &&
+          item.version !== row.version &&
+          item.revoked_at === null
+        ) {
+          item.revoked_at = nowTimestamp;
+        }
+      }
+      const existing = state.consents.find(
+        (item) =>
+          item.user_id === row.user_id && item.type === row.type && item.version === row.version
+      );
+      if (existing) {
+        existing.granted_at = row.granted_at;
+        existing.document_url = row.document_url;
+        existing.revoked_at = null;
+      } else {
+        state.consents.push({
+          ...row,
+          id: nextId('srv-consent'),
+          revoked_at: null,
+          created_at: nowTimestamp,
+        });
+      }
+      return { data: null, error: null };
+    }
+  );
+
+  const revokeConsent = jest.fn(
+    async (
+      type: string,
+      version: string | null
+    ): Promise<{ data: RevokeConsentResult | null; error: CloudErrorLike | null }> => {
+      if (offline) return offlineResult<RevokeConsentResult>();
+      const nowTimestamp = nextTimestamp();
+      let updated = 0;
+      for (const item of state.consents) {
+        if (
+          item.user_id === userId &&
+          item.type === type &&
+          (version === null || item.version === version) &&
+          item.revoked_at === null
+        ) {
+          item.revoked_at = nowTimestamp;
+          updated += 1;
+        }
+      }
+      return { data: { updated }, error: null };
+    }
+  );
+
+  const getConsentStatus = jest.fn(
+    async (
+      ownerId: string,
+      type: string,
+      version: string
+    ): Promise<{ data: ConsentRemoteStatus | null; error: CloudErrorLike | null }> => {
+      if (offline) return offlineResult<ConsentRemoteStatus>();
+      const existing = state.consents.find(
+        (item) => item.user_id === ownerId && item.type === type && item.version === version
+      );
+      if (!existing) return { data: 'missing', error: null };
+      return { data: existing.revoked_at === null ? 'granted' : 'revoked', error: null };
+    }
+  );
+
   const mocks = {
     getSession,
     getServerTime,
@@ -929,6 +1012,9 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
     insertWorkoutLog,
     updateWorkoutLog,
     purgeTombstones,
+    insertConsent,
+    revokeConsent,
+    getConsentStatus,
   };
 
   const client: SyncCloudClient = {
@@ -953,6 +1039,9 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
     insertWorkoutLog,
     updateWorkoutLog,
     purgeTombstones,
+    insertConsent,
+    revokeConsent,
+    getConsentStatus,
   };
 
   const seedSettings = (

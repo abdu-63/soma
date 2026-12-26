@@ -7,6 +7,10 @@ const SERVER_UNAVAILABLE_CODES = new Set(['42703', '42p01', '42883', 'pgrst205']
 export const SYNC_ERROR_MESSAGES = {
   unconfigured: 'La synchronisation n’est pas configurée sur cet appareil.',
   noSession: 'Connecte-toi pour synchroniser tes données.',
+  consent:
+    'Accepte la politique de confidentialité dans l’écran Compte pour activer la synchronisation.',
+  consentRevoked:
+    'Ton consentement a été retiré sur un autre appareil. Reconnecte-toi et accepte la politique pour réactiver la synchronisation.',
   network:
     'Impossible de joindre le serveur. Tes modifications restent sur cet appareil et seront envoyées dès le retour de la connexion.',
   auth: 'Session expirée ou accès refusé. Reconnecte-toi puis réessaie.',

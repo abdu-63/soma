@@ -8,6 +8,9 @@ export default function ProgresRoute() {
       onOpenAccount={() => {
         router.push('/account');
       }}
+      onOpenPrivacy={() => {
+        router.push('/privacy');
+      }}
     />
   );
 }

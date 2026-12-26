@@ -1,6 +1,12 @@
 import type { ThemePreference } from '@/domain';
 
-import type { CloudResult, CloudSessionResult } from './types';
+import type {
+  CloudResult,
+  CloudSessionResult,
+  ConsentRemoteStatus,
+  ConsentRow,
+  RevokeConsentResult,
+} from './types';
 
 /** Réglages envoyés à l'upsert `user_settings` (sync continue P1.4a/P1.4b). */
 export interface SyncUserSettingsRow {
@@ -246,4 +252,11 @@ export interface SyncCloudClient {
     expectedRevision: number
   ): Promise<CloudResult<SyncMutationResult>>;
   purgeTombstones(retentionDays: number): Promise<CloudResult<{ deleted: number }>>;
+  insertConsent(row: ConsentRow): Promise<CloudResult>;
+  revokeConsent(type: string, version: string | null): Promise<CloudResult<RevokeConsentResult>>;
+  getConsentStatus(
+    userId: string,
+    type: string,
+    version: string
+  ): Promise<CloudResult<ConsentRemoteStatus>>;
 }

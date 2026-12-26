@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Politique de confidentialité — Soma</title>
+  <meta name="description" content="Politique de confidentialité de Soma : données traitées, bases légales, âge de consentement, durées de conservation, sous-traitants, transferts et droits RGPD.">
+  <meta name="theme-color" content="#F3F2EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --bg-soft: #f4f4f6;
+      --surface: #ffffff;
+      --text: #0a0a0b;
+      --text-2: #4f4f55;
+      --line: rgba(10, 10, 11, 0.12);
+      --accent: #111113;
+      --accent-contrast: #ffffff;
+      --todo-bg: #fff4d6;
+      --todo-text: #6b4b00;
+      --radius: 18px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111110;
+        --bg-soft: #1a1a19;
+        --surface: #1d1d1c;
+        --text: #f5f5f3;
+        --text-2: #b9b9b4;
+        --line: rgba(255, 255, 255, 0.14);
+        --accent: #f5f5f3;
+        --accent-contrast: #111110;
+        --todo-bg: #3a2f12;
+        --todo-text: #ffe3a3;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -60px;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border-radius: 10px;
+      z-index: 10;
+    }
+    .skip-link:focus { top: 12px; }
+    header, main, footer {
+      width: min(760px, 100%);
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    header { padding-top: 28px; padding-bottom: 8px; }
+    .eyebrow {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-2);
+    }
+    h1 {
+      margin: 6px 0 10px;
+      font-size: clamp(28px, 6vw, 38px);
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 14px;
+    }
+    .card {
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin: 16px 0;
+    }
+    main { padding-bottom: 24px; }
+    h2 {
+      margin: 28px 0 8px;
+      font-size: 20px;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+    h3 { margin: 18px 0 6px; font-size: 16px; }
+    p { margin: 8px 0; }
+    ul { margin: 8px 0; padding-left: 22px; }
+    li { margin: 5px 0; }
+    a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .todo {
+      display: inline;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--todo-bg);
+      color: var(--todo-text);
+      font-weight: 600;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 16px;
+      font-size: 14px;
+    }
+    caption {
+      text-align: left;
+      font-weight: 700;
+      padding: 4px 0 8px;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-soft); }
+    .table-wrap { overflow-x: auto; }
+    footer {
+      padding-top: 12px;
+      padding-bottom: 36px;
+      border-top: 1px solid var(--line);
+      color: var(--text-2);
+      font-size: 14px;
+    }
+    nav.pages { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 10px 0 14px; }
+    .back {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Aller au contenu</a>
+
+  <header>
+    <p class="eyebrow">Soma · Politique de confidentialité</p>
+    <h1>Politique de confidentialité</h1>
+    <p class="meta">Version <strong>v1</strong> · mise à jour le <time datetime="2026-12-26">26 décembre 2026</time> · applicable à l’application mobile Soma et à la PWA historique.</p>
+  </header>
+
+  <main id="main">
+    <section class="card" aria-labelledby="responsable">
+      <h2 id="responsable" style="margin-top:0">Responsable de traitement et contact</h2>
+      <p>
+        Responsable de traitement : <span class="todo">[À COMPLÉTER : prénom et nom de l’éditeur]</span><br>
+        Contact pour toute question ou demande RGPD : <span class="todo">[À COMPLÉTER : adresse e-mail de contact]</span>
+      </p>
+      <p>
+        Soma est une application personnelle de musculation. Elle n’est pas publiée sur l’App Store
+        ni sur Google Play : elle est utilisée via Expo Go ou un dev build sur des appareils
+        personnels.
+      </p>
+    </section>
+
+    <section aria-labelledby="donnees">
+      <h2 id="donnees">1. Données traitées</h2>
+      <h3>a. Sur ton appareil (mode local, sans compte)</h3>
+      <ul>
+        <li>Séances terminées et historique (dates, durées, nombre de séries et d’exercices réalisés).</li>
+        <li>Programme en cours, programme sélectionné et programme personnalisé en cours.</li>
+        <li>Programmes personnalisés créés, leurs séances et exercices.</li>
+        <li>Réglages (thème, son), préférences d’interface et sélection d’onglet.</li>
+        <li>Preuve locale de consentement lorsque tu acceptes ou retires la politique.</li>
+        <li>Illustrations et catalogue d’exercices embarqués dans l’application.</li>
+      </ul>
+      <p>
+        Sans compte, ces données ne quittent pas l’appareil et aucun appel réseau de données n’est
+        effectué. Seuls les liens externes facultatifs (crédits illustrations) sont ouverts à ta
+        demande.
+      </p>
+
+      <h3>b. Dans ton compte (authentification OTP puis synchronisation consentie)</h3>
+      <p>
+        <strong>Avant le consentement de synchronisation</strong>, l’authentification par code
+        e-mail à usage unique transmet ton adresse e-mail à Supabase Auth et crée un compte
+        technique pour envoyer et vérifier le code (base contractuelle). Ce traitement est
+        nécessaire à la connexion et distinct du consentement qui porte sur les données de séance.
+      </p>
+      <ul>
+        <li><strong>Adresse e-mail et compte technique</strong> : envoyés lors de la demande de code OTP via Supabase Auth (avant l’étape de consentement).</li>
+        <li><strong>Réglages synchronisés</strong> : thème (auto/clair/sombre) et son.</li>
+        <li><strong>Programmes personnalisés</strong> : noms, positions, séances et exercices (identifiants du catalogue local).</li>
+        <li><strong>Historique des séances</strong> : programme, séance, dates de début et de fin, durée, nombre de séries et d’exercices réalisés.</li>
+        <li><strong>Consentements</strong> : type de document, version, date d’accord, date de retrait éventuelle et URL du document.</li>
+        <li><strong>Journaux techniques Supabase</strong> : connexions, requêtes et erreurs nécessaires au fonctionnement et à la sécurité du service, conservés selon la politique de Supabase.</li>
+      </ul>
+      <p>
+        La séance en cours reste toujours locale à l’appareil et n’est jamais synchronisée. Le
+        catalogue d’exercices reste embarqué dans l’application.
+      </p>
+    </section>
+
+    <section aria-labelledby="finalites">
+      <h2 id="finalites">2. Finalités et bases légales</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Finalités et bases juridiques (RGPD)</caption>
+          <thead>
+            <tr><th scope="col">Finalité</th><th scope="col">Données</th><th scope="col">Base légale</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Authentification par code e-mail (OTP) et compte technique, traités avant le consentement de synchronisation</td>
+              <td>Adresse e-mail, compte <code>auth.users</code>, journaux de connexion</td>
+              <td>Exécution du service demandé / mesures précontractuelles (art. 6.1.b RGPD)</td>
+            </tr>
+            <tr>
+              <td>Exécution du service demandé : synchronisation entre appareils, import et suppression de compte</td>
+              <td>Réglages, programmes, historique, consentements</td>
+              <td>Exécution du contrat (art. 6.1.b RGPD), après consentement pour la synchronisation</td>
+            </tr>
+            <tr>
+              <td>Synchronisation optionnelle des données de séance et preuve de consentement</td>
+              <td>Réglages, programmes personnalisés, historique, consentements</td>
+              <td>Consentement explicite (art. 6.1.a RGPD), recueilli dans l’écran Compte avant toute synchronisation et retirable à tout moment</td>
+            </tr>
+            <tr>
+              <td>Sécurité du service, prévention des abus et limitation des envois de codes</td>
+              <td>Journaux techniques, adresse e-mail, adresse IP côté hébergeur</td>
+              <td>Intérêt légitime (art. 6.1.f RGPD)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        En cas de refus du consentement, le compte côté serveur est supprimé si la connexion le
+        permet ; sinon un message honnête indique que le compte n’a pas pu être supprimé et
+        qu’aucune donnée de séance n’a été envoyée.
+      </p>
+      <p>
+        Aucun profilage publicitaire, aucune vente de données, aucun traceur analytique. Le coach IA
+        (lot P5) n’est pas encore actif ; lorsqu’il le sera, il sera réservé aux comptes consentants,
+        avec transparence sur les fournisseurs et la nature non médicale des réponses.
+      </p>
+    </section>
+
+    <section aria-labelledby="age">
+      <h2 id="age">3. Âge de consentement : 15 ans</h2>
+      <p>
+        En France, le consentement au traitement de données personnelles est valable à partir de
+        <strong>15 ans</strong> (article 8 du RGPD et article 45 de la loi Informatique et Libertés).
+        Si tu as moins de 15 ans, l’accord d’un titulaire de l’autorité parentale est requis : ne
+        crée pas de compte et n’accepte pas cette politique sans cet accord.
+      </p>
+    </section>
+
+    <section aria-labelledby="conservation">
+      <h2 id="conservation">4. Durées de conservation</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Durées de conservation par donnée et par table Supabase</caption>
+          <thead>
+            <tr><th scope="col">Données / table</th><th scope="col">Durée</th><th scope="col">Suppression</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Données locales de l’appareil (<code>fullbody.v1</code>, réglages, preuve locale de consentement)</td>
+              <td>Jusqu’à effacement local ou désinstallation</td>
+              <td>Progrès → Réglages → « Effacer mes données » efface uniquement cet appareil : historique, programmes personnalisés et séance en cours ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation. La désinstallation efface tout le stockage local.</td>
+            </tr>
+            <tr>
+              <td><code>profiles</code>, <code>user_settings</code></td>
+              <td>Tant que le compte existe</td>
+              <td>Suppression du compte (cascade <code>auth.users</code>)</td>
+            </tr>
+            <tr>
+              <td><code>programs</code>, <code>program_sessions</code>, <code>program_exercises</code></td>
+              <td>Tant que le compte existe</td>
+              <td>Suppression du compte ; tombstones purgés après 30 jours</td>
+            </tr>
+            <tr>
+              <td><code>workout_logs</code> (historique)</td>
+              <td>Tant que le compte existe</td>
+              <td>Suppression du compte ; tombstones purgés après 30 jours</td>
+            </tr>
+            <tr>
+              <td>Suppressions logiques (tombstones <code>deleted_at</code>)</td>
+              <td>Conservées jusqu’à leur purge physique, au plus tôt 30 jours après la suppression</td>
+              <td>Purge lors de la prochaine synchronisation d’un appareil connecté</td>
+            </tr>
+            <tr>
+              <td><code>consents</code> (accords et retraits)</td>
+              <td>Tant que le compte existe</td>
+              <td>Suppression du compte (cascade) ; le retrait est horodaté</td>
+            </tr>
+            <tr>
+              <td>Journaux techniques Supabase</td>
+              <td>Selon la politique de rétention de Supabase</td>
+              <td>Gérée par l’hébergeur</td>
+            </tr>
+            <tr>
+              <td>Export JSON généré dans l’app</td>
+              <td>Créé à ta demande, partagé par toi, jamais stocké sur nos serveurs</td>
+              <td>Fichier temporaire de cache supprimé après partage (et purgé au démarrage en cas d’orphelin)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="sous-traitants">
+      <h2 id="sous-traitants">5. Sous-traitants et hébergement</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Prestataires et rôles</caption>
+          <thead>
+            <tr><th scope="col">Prestataire</th><th scope="col">Rôle</th><th scope="col">Localisation / statut</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Supabase</td>
+              <td>Authentification par code e-mail (OTP) et synchronisation (base PostgreSQL, RLS par utilisateur)</td>
+              <td>Région de l’Union européenne (projet Soma dédié)</td>
+            </tr>
+            <tr>
+              <td>Vercel</td>
+              <td>Hébergement des pages web statiques (PWA historique, politique de confidentialité, mentions légales)</td>
+              <td>États-Unis / Union européenne</td>
+            </tr>
+            <tr>
+              <td>Expo / EAS</td>
+              <td>Distribution de développement de l’app (Expo Go, dev build personnel)</td>
+              <td>États-Unis</td>
+            </tr>
+            <tr>
+              <td>GitHub</td>
+              <td>Intégration continue du code mobile (aucune donnée personnelle de l’app)</td>
+              <td>États-Unis</td>
+            </tr>
+            <tr>
+              <td>Groq <em>(à venir, lot P5)</em></td>
+              <td>Fournisseur du coach IA lorsque cette fonction sera activée (appels uniquement depuis une Edge Function Supabase, compte requis)</td>
+              <td>États-Unis — inactif aujourd’hui</td>
+            </tr>
+            <tr>
+              <td>NVIDIA NIM <em>(à venir, lot P5)</em></td>
+              <td>Second fournisseur du coach IA en cas de bascule automatique (compte requis)</td>
+              <td>États-Unis — inactif aujourd’hui</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Apple / App Store : Soma n’étant pas publiée sur l’App Store, aucun compte Apple Developer
+        ni service de distribution App Store n’est utilisé. La PWA et les pages légales sont servies
+        par Vercel. Le dataset source RepDB n’est ni versionné ni déployé ; seules 12 images WebP
+        sont intégrées à l’app.
+      </p>
+    </section>
+
+    <section aria-labelledby="transferts">
+      <h2 id="transferts">6. Transferts hors Union européenne</h2>
+      <p>
+        Le projet Supabase Soma est hébergé dans une région de l’Union européenne. Certains
+        prestataires (Vercel, Expo/EAS, GitHub et, lorsque le coach IA sera actif, Groq et NVIDIA
+        NIM) peuvent traiter des données aux États-Unis. Ces transferts sont encadrés par les
+        clauses contractuelles types de la Commission européenne ou un mécanisme équivalent (tel
+        que le Data Privacy Framework lorsque le prestataire y est certifié). Tu peux demander une
+        copie des garanties appropriées en écrivant au contact indiqué en tête de page.
+      </p>
+    </section>
+
+    <section aria-labelledby="droits">
+      <h2 id="droits">7. Tes droits RGPD et comment les exercer</h2>
+      <p>Tu disposes des droits d’accès, de rectification, d’effacement, de portabilité, d’opposition et de limitation du traitement :</p>
+      <ul>
+        <li><strong>Accès et portabilité</strong> : dans l’app mobile, Compte → Confidentialité → <strong>« Exporter mes données »</strong> produit un fichier JSON complet (données locales, et données du compte si tu es connecté : réglages, programmes, historique, consentements), à partager ou copier vers l’app Notes. Hors ligne, la partie locale est exportée et les données cloud sont signalées comme indisponibles.</li>
+        <li><strong>Effacement du compte</strong> : Compte → Zone de danger → <strong>« Supprimer mon compte »</strong> supprime côté serveur le profil, les réglages, les programmes, l’historique et les consentements (RPC <code>delete_own_account</code>), puis efface la session et les données de l’appareil. Action irréversible confirmée par dialogue.</li>
+        <li><strong>Effacement local seul</strong> : Progrès → Réglages → <strong>« Effacer mes données »</strong> efface uniquement cet appareil : historique des séances, programmes personnalisés et séance en cours ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation.</li>
+        <li><strong>Retrait du consentement</strong> : Compte → Confidentialité → <strong>« Retirer mon consentement »</strong> enregistre le retrait pour toutes les versions actives (localement et côté serveur via <code>soma_revoke_consent</code> lorsque la connexion est disponible), déconnecte le compte sur l’appareil et suspend la synchronisation jusqu’à un nouvel accord. Un retrait effectué sur un autre appareil est détecté avant le prochain cycle de synchronisation. Tes données locales restent intactes.</li>
+        <li><strong>Refus du consentement</strong> : le compte créé pour le code OTP est supprimé côté serveur si la connexion le permet, puis la session locale est effacée ; en cas d’échec ou hors ligne, un message honnête indique que le compte n’a pas pu être supprimé et qu’aucune donnée de séance n’a été envoyée.</li>
+        <li><strong>Rectification, limitation, opposition</strong> : contacte le responsable de traitement à l’adresse indiquée ci-dessus.</li>
+        <li><strong>Réclamation</strong> : tu peux saisir la CNIL, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, ou en ligne sur <a href="https://www.cnil.fr" rel="noopener noreferrer">www.cnil.fr</a>.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="cookies">
+      <h2 id="cookies">8. Cookies et traceurs</h2>
+      <p>
+        Aucun cookie publicitaire, aucun outil de mesure d’audience, aucun traceur tiers dans
+        l’application mobile. Les pages web statiques (PWA historique, présente politique et
+        mentions légales) ne déposent aucun cookie ni traceur ; l’hébergeur Vercel traite les
+        journaux techniques nécessaires à la livraison du site. Aucune bannière de consentement
+        aux cookies n’est donc nécessaire.
+      </p>
+    </section>
+
+    <section aria-labelledby="contact">
+      <h2 id="contact">9. Contact et modifications</h2>
+      <p>
+        Pour toute question ou exercice de tes droits : <span class="todo">[À COMPLÉTER : adresse e-mail de contact]</span>.
+        Toute modification substantielle de cette politique fera l’objet d’une nouvelle version
+        horodatée ; la version acceptée et sa date restent consultables dans l’app (Compte →
+        Confidentialité). Un changement de version exigera un nouvel accord avant de poursuivre la
+        synchronisation.
+      </p>
+      <p>
+        Voir aussi les <a href="mentions-legales.html">mentions légales</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <nav class="pages" aria-label="Pages légales">
+      <a href="privacy.html" aria-current="page">Politique de confidentialité</a>
+      <a href="mentions-legales.html">Mentions légales</a>
+      <a href="index.html">Retour à Soma (PWA)</a>
+    </nav>
+    <p>Soma · Politique de confidentialité v1 · 26/12/2026 · Responsable : <span class="todo">[À COMPLÉTER : nom]</span> · Contact : <span class="todo">[À COMPLÉTER : e-mail]</span></p>
+    <a class="back" href="index.html">Ouvrir Soma (PWA)</a>
+  </footer>
+</body>
+</html>

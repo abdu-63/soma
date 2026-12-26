@@ -11,9 +11,11 @@ import {
   type AuthService,
 } from '@/auth';
 import { fmtDuration, logSessionHistoryLabel } from '@/domain';
+import { PRIVACY_POLICY_LABEL } from '@/legal';
 import type { AppState } from '@/domain';
 import { screenAwakeStatusLabel, useScreenAwakeStatus } from '@/feedback';
 import { showToast, useToastMessage } from '@/player/notices';
+import { syncEngine as defaultSyncEngine, type SyncEngine } from '@/sync';
 import type { PwaExportSummary } from '@/transfer/parsePwaExport';
 import { useTheme, type ThemePreference } from '@/theme';
 import {
@@ -190,11 +192,19 @@ function SectionCard({ children, testID }: { children: ReactNode; testID?: strin
 
 export interface ProgresScreenProps {
   onOpenAccount?: () => void;
+  onOpenPrivacy?: () => void;
   /** Service injectable pour les tests ; instance partagée par défaut. */
   auth?: AuthService;
+  /** Moteur de synchronisation injectable pour les tests ; instance partagée par défaut. */
+  sync?: SyncEngine;
 }
 
-export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) {
+export function ProgresScreen({
+  onOpenAccount,
+  onOpenPrivacy,
+  auth,
+  sync = defaultSyncEngine,
+}: ProgresScreenProps = {}) {
   const { theme, setPreference, accessibility } = useTheme();
   const { colors, radii, spacing } = theme;
   const state = useAppState();
@@ -237,9 +247,10 @@ export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) 
 
   const handleConfirmClear = () => {
     setConfirmOpen(false);
-    clearAllData()
+    sync
+      .runLocalOnlyReset(() => clearAllData())
       .then(() => {
-        showToast('Données effacées');
+        showToast('Données de l’appareil effacées');
       })
       .catch(() => {
         showToast('Effacement impossible');
@@ -554,6 +565,33 @@ export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) 
 
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Confidentialité et politique de confidentialité"
+            accessibilityHint="Ouvre la politique de confidentialité dans l’application"
+            onPress={() => onOpenPrivacy?.()}
+            testID="privacy-settings-button"
+            style={({ pressed }) => [
+              styles.settingRow,
+              {
+                minHeight: 48,
+                paddingHorizontal: spacing[16],
+                paddingVertical: spacing[14],
+                borderTopWidth: 1,
+                borderTopColor: colors.line,
+                backgroundColor: pressed ? colors.surface2 : 'transparent',
+              },
+              pressed && !accessibility.reduceMotion ? styles.pressed : null,
+            ]}>
+            <SettingLabel
+              icon="shield-checkmark-outline"
+              title="Confidentialité"
+              subtitle={`Politique · ${PRIVACY_POLICY_LABEL}`}
+              subtitleTestID="privacy-settings-status"
+            />
+            <Ionicons name="chevron-forward" size={18} color={colors.text3} accessible={false} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Importer mes données"
             accessibilityHint="Colle un export JSON de la PWA Soma"
             onPress={() => setImportOpen(true)}
@@ -605,7 +643,7 @@ export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) 
         ) : null}
 
         <CreditText
-          prefix={`Soma v${appVersion} · Tes données restent uniquement sur cet appareil. Illustrations adaptées de `}
+          prefix={`Soma v${appVersion} · Sans compte, tes données restent uniquement sur cet appareil. Illustrations adaptées de `}
         />
       </Screen>
 
@@ -617,9 +655,9 @@ export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) 
 
       <ConfirmDialog
         visible={confirmOpen}
-        title="Effacer tes progrès ?"
-        description="Toutes tes séances enregistrées et ta séance en cours seront supprimées. Cette action est irréversible."
-        confirmLabel="Effacer"
+        title="Effacer les données de cet appareil ?"
+        description="Efface de cet appareil l’historique des séances, les programmes personnalisés et la séance en cours. Le thème, le son et la preuve locale de consentement sont conservés. Les données de ton compte (si connecté) ne sont pas supprimées et peuvent revenir à la prochaine synchronisation."
+        confirmLabel="Effacer de l’appareil"
         cancelLabel="Annuler"
         onCancel={() => setConfirmOpen(false)}
         onConfirm={handleConfirmClear}

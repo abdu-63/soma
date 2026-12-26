@@ -52,6 +52,12 @@ jest.mock('expo-keep-awake', () => ({
   useKeepAwake: jest.fn(),
 }));
 
+// Presse-papiers (copie du JSON d'export) : mémoire volatile, espionnable.
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => true),
+  getStringAsync: jest.fn(async () => ''),
+}));
+
 // Stockage chiffré de la session Supabase : mémoire volatile, sans accès Keychain/Keystore.
 jest.mock('expo-secure-store', () => {
   const values = new Map();

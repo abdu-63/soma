@@ -11,6 +11,7 @@ import { ThemeProvider } from '@/theme';
 
 import { createFakeAuthClient, makeSession } from '../../test-utils/auth';
 import { createFakeAccountCloud, createMemoryStorage } from '../../test-utils/cloud';
+import { alwaysGrantedConsentGate, createGrantedConsentStorage } from '../../test-utils/legal';
 import { createFakeSyncServer } from '../../test-utils/sync';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -67,13 +68,14 @@ async function renderConnected() {
     storage,
     auth,
     debounceMs: 60_000,
+    consent: alwaysGrantedConsentGate,
   });
   engines.push(engine);
   engine.start();
   await settle(engine);
   const fakeCloud = createFakeAccountCloud();
   const cloud = new AccountCloudService(fakeCloud.client, {
-    storage: createMemoryStorage(),
+    storage: createGrantedConsentStorage({}, 'user-1', 1_700_000_000_000),
     now: () => 1_700_000_000_000,
   });
   const view = await render(
@@ -82,6 +84,7 @@ async function renderConnected() {
     </ThemeProvider>
   );
   unmountScreen = () => view.unmount();
+  await screen.findByTestId('account-signed-in');
   return { engine, server, storage, auth, fakeAuth };
 }
 
@@ -110,7 +113,7 @@ describe('AccountScreen — indicateur et bouton de synchronisation', () => {
         'Synchronisé à l’instant'
       );
     });
-    const button = screen.getByTestId('account-sync-button');
+    const button = await screen.findByTestId('account-sync-button');
     expect(button.props.accessibilityLabel).toBe('Synchroniser maintenant');
     expect(button.props.accessibilityState).toEqual({ disabled: false });
     expect(screen.getByTestId('account-sync-status').props.accessibilityLabel).toBe(

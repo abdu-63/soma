@@ -1,4 +1,12 @@
 export { AccountScreen, type AccountScreenProps } from './AccountScreen';
+export { ExportDataSheet, type ExportDataSheetProps } from './ExportDataSheet';
+export {
+  MentionsLegalesContent,
+  PrivacyPolicyContent,
+  PrivacyScreen,
+  type PrivacyPolicyContentProps,
+  type PrivacyScreenProps,
+} from './PrivacyScreen';
 export { ProgresScreen, type ProgresScreenProps } from './ProgresScreen';
 export { ExercisePickerSheet, type ExercisePickerSheetProps } from './ExercisePickerSheet';
 export { ProgramDetailScreen, type ProgramDetailScreenProps } from './ProgramDetailScreen';

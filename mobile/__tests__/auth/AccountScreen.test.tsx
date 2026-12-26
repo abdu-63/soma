@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { AccessibilityInfo, TextInput } from 'react-native';
 
 import { AUTH_ERRORS, AuthService } from '@/auth';
+import { AccountCloudService } from '@/cloud';
 import { defaultAppState } from '@/domain';
 import { AccountScreen } from '@/screens';
 import { stateStore } from '@/storage';
 import { ThemeProvider } from '@/theme';
 
 import { createFakeAuthClient, makeSession } from '../../test-utils/auth';
+import { createFakeAccountCloud } from '../../test-utils/cloud';
+import { createGrantedConsentStorage } from '../../test-utils/legal';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -38,11 +41,18 @@ const INTRO =
   'Le compte est optionnel. Sans compte, tes données restent sur cet appareil. Le compte servira à synchroniser, partager et utiliser le coach IA.';
 
 async function renderAccount(service: AuthService, onBack = jest.fn()) {
+  const fakeCloud = createFakeAccountCloud();
+  const cloud = new AccountCloudService(fakeCloud.client, {
+    storage: createGrantedConsentStorage(),
+  });
   const result = await render(
     <ThemeProvider initialPreference="light">
-      <AccountScreen service={service} onBack={onBack} />
+      <AccountScreen service={service} onBack={onBack} cloud={cloud} />
     </ThemeProvider>
   );
+  if (service.getState().status === 'signedIn') {
+    await screen.findByTestId('account-signed-in');
+  }
   return { ...result, onBack };
 }
 
@@ -268,7 +278,7 @@ describe('AccountScreen', () => {
     await service.init();
     await renderAccount(service);
 
-    expect(screen.getByTestId('account-email')).toHaveTextContent('alice@example.fr');
+    expect(await screen.findByTestId('account-email')).toHaveTextContent('alice@example.fr');
     await fireEvent.press(screen.getByTestId('account-sign-out-button'));
 
     await waitFor(() => {
@@ -289,7 +299,7 @@ describe('AccountScreen', () => {
       error: { status: 0, message: 'Network request failed' },
     });
     fake.signOut.mockResolvedValueOnce({ error: { status: 500, message: 'local failure' } });
-    await fireEvent.press(screen.getByTestId('account-sign-out-button'));
+    await fireEvent.press(await screen.findByTestId('account-sign-out-button'));
 
     await waitFor(() => {
       expect(screen.getByTestId('account-error')).toHaveTextContent(AUTH_ERRORS.signOutFailed);

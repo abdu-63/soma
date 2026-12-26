@@ -14,6 +14,7 @@ import { SYNC_ERROR_MESSAGES, SyncEngine, loadSyncUserState } from '@/sync';
 
 import { createFakeAuthClient } from '../../test-utils/auth';
 import { createMemoryStorage } from '../../test-utils/cloud';
+import { alwaysGrantedConsentGate } from '../../test-utils/legal';
 import { createFakeSyncServer } from '../../test-utils/sync';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -77,6 +78,7 @@ async function createDevice(
     now: () => nowMs,
     debounceMs: 60_000,
     backoffMs: options.backoffMs ?? [1_000, 2_000, 3_000],
+    consent: alwaysGrantedConsentGate,
   });
   engines.push(engine);
   engine.start();

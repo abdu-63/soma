@@ -1,3 +1,4 @@
+import { clearLocalConsentRecord } from '@/legal/consentStore';
 import type { StorageAdapter } from '@/storage/adapter';
 import { asyncStorageAdapter } from '@/storage/adapter';
 
@@ -49,6 +50,7 @@ export async function deleteOwnAccountOnServer(
     const storage = options.storage ?? asyncStorageAdapter;
     await clearLocalLinkRecord(userId, storage);
     await clearSyncUserState(userId, storage);
+    await clearLocalConsentRecord(userId, storage);
   }
   return { ok: true };
 }

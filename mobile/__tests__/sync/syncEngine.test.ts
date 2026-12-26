@@ -23,6 +23,7 @@ import {
 
 import { createFakeAuthClient } from '../../test-utils/auth';
 import { createMemoryStorage } from '../../test-utils/cloud';
+import { alwaysGrantedConsentGate } from '../../test-utils/legal';
 import { createFakeSyncServer } from '../../test-utils/sync';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -135,6 +136,7 @@ async function createHarness(options: HarnessOptions = {}) {
     now: options.now ?? (() => nowMs),
     debounceMs: options.debounceMs ?? 60_000,
     backoffMs: options.backoffMs ?? [1_000, 2_000, 3_000],
+    consent: alwaysGrantedConsentGate,
   });
   engines.push(engine);
   if (options.start !== false) {
@@ -307,6 +309,7 @@ describe('SyncEngine — push/pull offline-first', () => {
       storage,
       auth: secondAuth,
       debounceMs: 60_000,
+      consent: alwaysGrantedConsentGate,
     });
     engines.push(second);
     second.start();
@@ -843,7 +846,12 @@ describe('SyncEngine — push/pull offline-first', () => {
     const fakeAuth = createFakeAuthClient(makeUserSession('user-1'));
     const auth = new AuthService(fakeAuth.client);
     await auth.init();
-    const noClient = new SyncEngine({ client: null, storage, auth });
+    const noClient = new SyncEngine({
+      client: null,
+      storage,
+      auth,
+      consent: alwaysGrantedConsentGate,
+    });
     engines.push(noClient);
     noClient.start();
     await settle(noClient);
@@ -855,7 +863,12 @@ describe('SyncEngine — push/pull offline-first', () => {
     expect(noClient.getSnapshot().userId).toBeNull();
 
     const server = createFakeSyncServer({ userId: null });
-    const noSession = new SyncEngine({ client: server.client, storage, auth });
+    const noSession = new SyncEngine({
+      client: server.client,
+      storage,
+      auth,
+      consent: alwaysGrantedConsentGate,
+    });
     engines.push(noSession);
     noSession.start();
     await settle(noSession, 4);

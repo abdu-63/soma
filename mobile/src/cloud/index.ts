@@ -21,10 +21,19 @@ export {
   type DeleteAccountResult,
 } from './accountDeletion';
 export {
+  ACCOUNT_PRIVACY_ERRORS,
   AccountCloudService,
   accountCloudService,
+  type AcceptConsentResult,
   type AccountCloudServiceOptions,
+  type CloudExportResult,
+  type RevokeConsentOutcome,
 } from './accountCloudService';
+export {
+  reconcileRemoteConsent,
+  syncPendingConsentRecord,
+  type ConsentSyncClient,
+} from './consentSync';
 export { defaultAccountCloudClient } from './defaultClient';
 export {
   ACCOUNT_LINK_STORAGE_KEY,
@@ -66,14 +75,24 @@ export {
   normalizeCloudError,
   type AccountCloudClient,
   type CloudErrorLike,
+  type CloudExportConsent,
+  type CloudExportData,
+  type CloudExportExercise,
+  type CloudExportProgram,
+  type CloudExportSession,
+  type CloudExportSettings,
+  type CloudExportWorkoutLog,
   type CloudResult,
   type CloudSessionResult,
+  type ConsentRemoteStatus,
+  type ConsentRow,
   type ExistingProgramKey,
   type ExistingProgramSession,
   type ExistingUserSettings,
   type ProgramExerciseRow,
   type ProgramRow,
   type ProgramSessionRow,
+  type RevokeConsentResult,
   type UserSettingsRow,
   type WorkoutLogRow,
 } from './types';

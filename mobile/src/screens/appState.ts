@@ -369,7 +369,12 @@ export function setSoundEnabled(sound: boolean): void {
   );
 }
 
-/** Efface le dépôt puis remet le magasin dans son état par défaut en gardant les réglages. */
+/**
+ * Efface le dépôt local (historique, programmes, séance active, sélections) puis
+ * remet le magasin dans son état par défaut en gardant les réglages (thème, son)
+ * et la preuve locale de consentement (`soma.consent.v1`, séparée). À appeler via
+ * `SyncEngine.runLocalOnlyReset` pour ne générer aucune opération de synchro.
+ */
 export function clearAllData(): Promise<void> {
   const { settings } = stateStore.getState();
   const clearing = stateStore.clear();
