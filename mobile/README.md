@@ -54,14 +54,24 @@ Autres variantes : `npm run ios` / `npm run android` compilent et lancent un dev
 
   Limites connues : le flow gainage vérifie la présence et les commandes du chrono (sans attendre les 40 s réelles) ; le sélecteur A/B est désactivé pendant une séance active (P0.7), les flows basculent donc A/B avant de démarrer ; les écrans et le parcours d'une séance personnalisée (P2.1–P2.4) ne sont pas encore couverts.
 
-- **Checklist de parité** : `PARITY.md` recense les fonctionnalités de la PWA (README racine), leur statut (porté / différé / non applicable), les 20 illustrations (9 animées + 11 fixes), les ajouts post-parité P2.1–P2.4, les libellés ambigus et les écarts connus.
+- **Checklist de parité** : `PARITY.md` recense les fonctionnalités de la PWA (README racine), leur statut (porté / différé / non applicable), les 20 illustrations historiques (9 animées + 11 fixes) + les 12 illustrations RepDB du catalogue (32/32 exercices illustrés), les ajouts post-parité P2.1–P2.4, les libellés ambigus et les écarts connus.
+
+## Illustrations des exercices
+
+Le catalogue compte 32 exercices, tous illustrés dans `assets/exercises/` et mappés par `src/domain/images.ts` (`getExerciseImage`).
+
+- **20 illustrations historiques** (séances A/B, 10 par séance) : fichiers WebP 700 × 700 existants conservés tels quels, adaptés de **weighttraining.guide** pour un usage personnel.
+- **12 illustrations ajoutées** (`CATALOG_ADDITIONS` de `src/domain/catalog.ts`) : une image fixe **RepDB** par exercice (WebP 512 × 512, sans paire start/peak animée), copiée depuis `repdb-free/images/flat/` puis renommée d’après l’identifiant Soma :
+  `pompes-inclinees`, `dips-banc`, `rowing-elastique`, `tirage-haltere`, `squat-gobelet`, `fentes`, `pont-fessier`, `hip-thrust`, `planche-laterale`, `mountain-climbers`, `burpees`, `developpe-epaules-halteres`.
+- **Licence et attribution RepDB** : licence Free Tier (`repdb-free/LICENSE.md`, archive locale) — usage dans l’application autorisé, attribution visible requise **« Exercise data by RepDB (repdb.co) »** avec lien <https://repdb.co>, affichée dans l’écran de crédits (`CreditText` : Séances et Progrès) et dans ce dépôt. Le dossier source `repdb-free/` n’est pas versionné (dataset non redistribuable, ignoré par `.gitignore` et `.vercelignore`) ; seules les 12 images WebP nécessaires sont copiées dans `assets/exercises/`, sans `premium-samples/` ni modification IA.
 
 ## Configuration
 
 - `app.json` : configuration statique Expo (identifiants `fr.soma.app`, iPhone uniquement `supportsTablet: false`, icône, icône adaptative Android, splash `expo-splash-screen` clair `#F3F2EE` / sombre `#111110`).
 - `app.config.ts` : valeurs calculées / natives (sans dupliquer `app.json`).
 - `eas.json` : profil `development` uniquement (aucun profil App Store).
-- Variables : `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (voir `.env.example`).
+- Variables : `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (voir `.env.example`). Sans ces variables, l'app reste 100 % locale et l'écran Compte affiche « Non configuré ».
+- **Compte optionnel (P1.2)** : connexion par code e-mail Supabase (OTP) depuis Progrès → Réglages → Compte ; la session vit dans `expo-secure-store` (hors AsyncStorage) et ne modifie jamais les données locales. Le plugin `expo-secure-store` est déclaré dans `app.json` : après mise à jour, refaire `npx expo prebuild --no-install` puis réinstaller le dev build (Expo Go inclut le module). Côté Supabase, le modèle d'e-mail doit contenir `{{ .Token }}` et les limites Auth doivent être réglées : voir `../supabase/README.md`, section « Configuration Auth P1.2 ».
 - Icônes et splash : `assets/icon.png` (1024×1024 opaque, sans coins arrondis), `assets/android-icon-foreground.png` (symbole sur fond transparent, calque adaptatif sur `#1B1B19`), `assets/splash-icon.png` (tuile arrondie sur fond transparent).
 
 ## Son, haptique, écran allumé

@@ -111,7 +111,7 @@ describe('catalogue d’exercices', () => {
     CATALOG_ADDITIONS.forEach((exercise) => {
       expect(exercise.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
       expect(programIds.has(exercise.id)).toBe(false);
-      expect(exercise.img).toBeUndefined();
+      expect(exercise.img).toBe(`assets/exercises/${exercise.id}.webp`);
     });
     expect(PROGRAM.A.exercises.some((exercise) => !programIds.has(exercise.id))).toBe(false);
     expect(
@@ -179,15 +179,20 @@ describe('catalogue d’exercices', () => {
     expect(findCatalogExercise('toString')).toBeUndefined();
   });
 
-  it('gère l’image manquante des ajouts par le fallback undefined', () => {
-    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(ALL_EXERCISES.length);
-    CATALOG_ADDITIONS.forEach((exercise) => {
-      expect(getExerciseImage(exercise.id)).toBeUndefined();
-      expect(hasExerciseImage(exercise.id)).toBe(false);
-      expect(EXERCISE_IMAGES).not.toHaveProperty(exercise.id);
+  it('illustre désormais les 32 exercices du catalogue, ajouts compris', () => {
+    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(CATALOG.length);
+    CATALOG.forEach((exercise) => {
+      expect(exercise.img).toBeDefined();
+      expect(getExerciseImage(exercise.id)).toBeDefined();
+      expect(hasExerciseImage(exercise.id)).toBe(true);
+      expect(EXERCISE_IMAGES).toHaveProperty(exercise.id);
     });
     expect(getExerciseImage('pompes')).toBeDefined();
     expect(hasExerciseImage('pompes')).toBe(true);
+    CATALOG_ADDITIONS.forEach((exercise) => {
+      expect(getExerciseImage(exercise.id)).toBeDefined();
+      expect(hasExerciseImage(exercise.id)).toBe(true);
+    });
   });
 });
 

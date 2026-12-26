@@ -4,6 +4,12 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import {
+  authService as defaultAuthService,
+  authStatusLabel,
+  useAuthState,
+  type AuthService,
+} from '@/auth';
 import { fmtDuration, logSessionHistoryLabel } from '@/domain';
 import type { AppState } from '@/domain';
 import { screenAwakeStatusLabel, useScreenAwakeStatus } from '@/feedback';
@@ -182,10 +188,17 @@ function SectionCard({ children, testID }: { children: ReactNode; testID?: strin
   );
 }
 
-export function ProgresScreen() {
+export interface ProgresScreenProps {
+  onOpenAccount?: () => void;
+  /** Service injectable pour les tests ; instance partagée par défaut. */
+  auth?: AuthService;
+}
+
+export function ProgresScreen({ onOpenAccount, auth }: ProgresScreenProps = {}) {
   const { theme, setPreference, accessibility } = useTheme();
   const { colors, radii, spacing } = theme;
   const state = useAppState();
+  const authState = useAuthState(auth ?? defaultAuthService);
   const screenAwakeStatus = useScreenAwakeStatus();
   const toastMessage = useToastMessage();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -201,6 +214,11 @@ export function ProgresScreen() {
     : '';
   const hasData = state.history.length > 0 || state.active !== null;
   const appVersion = Constants.expoConfig?.version ?? '0.1.0';
+  const accountStatus = authStatusLabel(authState);
+  const accountHint =
+    authState.status === 'signedIn'
+      ? 'Ouvre l’écran Compte pour gérer ta connexion'
+      : 'Ouvre l’écran de connexion au compte';
 
   const handleThemeChange = (next: ThemePreference) => {
     setThemePreference(next);
@@ -506,6 +524,33 @@ export function ProgresScreen() {
               subtitleTestID="screen-awake-status"
             />
           </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Compte : ${accountStatus}`}
+            accessibilityHint={accountHint}
+            onPress={() => onOpenAccount?.()}
+            testID="account-settings-button"
+            style={({ pressed }) => [
+              styles.settingRow,
+              {
+                minHeight: 48,
+                paddingHorizontal: spacing[16],
+                paddingVertical: spacing[14],
+                borderTopWidth: 1,
+                borderTopColor: colors.line,
+                backgroundColor: pressed ? colors.surface2 : 'transparent',
+              },
+              pressed && !accessibility.reduceMotion ? styles.pressed : null,
+            ]}>
+            <SettingLabel
+              icon="person-circle-outline"
+              title="Compte"
+              subtitle={accountStatus}
+              subtitleTestID="account-settings-status"
+            />
+            <Ionicons name="chevron-forward" size={18} color={colors.text3} accessible={false} />
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"

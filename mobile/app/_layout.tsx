@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { authService } from '@/auth';
 import { retryScreenAwake, useScreenAwake } from '@/feedback';
 import { RestWatcher } from '@/player/restMonitor';
 import { stateStore } from '@/storage';
@@ -34,6 +35,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: theme.colors.bg },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="account" options={{ headerShown: false }} />
         <Stack.Screen name="player" options={{ presentation: 'modal', headerShown: false }} />
       </Stack>
     </>
@@ -48,6 +50,13 @@ function BootScreen() {
 export default function RootLayout() {
   const [loaded, setLoaded] = useState(false);
   const [initialPreference, setInitialPreference] = useState<ThemePreference>('dark');
+
+  useEffect(() => {
+    void authService.init();
+    return () => {
+      authService.dispose();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

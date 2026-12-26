@@ -1,6 +1,8 @@
 .claude
 brand
 mobile/
+repdb-free/
+screenshots-inspiration/
 *.md
 .env
 .env.*

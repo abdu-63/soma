@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { CATALOG } from '../../src/domain/catalog';
 import { ALL_EXERCISES, PROGRAM, SESSION_IDS } from '../../src/domain/program';
 import { programSchema } from '../../src/domain/schemas';
 import { totalSetsOf } from '../../src/domain/helpers';
@@ -69,12 +70,12 @@ describe('PROGRAM', () => {
     });
   });
 
-  it('ne référence ni ne livre squat-bulgare.webp, orphelin', () => {
+  it('ne livre que les 32 illustrations du catalogue, sans squat-bulgare.webp orphelin', () => {
     const files = fs
       .readdirSync(path.resolve(__dirname, '../../assets/exercises'))
       .filter((file) => !file.startsWith('.'))
       .sort();
-    const expected = ALL_EXERCISES.map((exercise) => path.basename(exercise.img)).sort();
+    const expected = CATALOG.map((exercise) => path.basename(exercise.img ?? '')).sort();
     expect(files).toEqual(expected);
     expect(files).not.toContain('squat-bulgare.webp');
   });

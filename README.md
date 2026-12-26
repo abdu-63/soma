@@ -59,7 +59,7 @@ Le déploiement Vercel sert la **PWA historique** : c’est un site statique san
   npx vercel --prod # production
   ```
 
-`vercel.json` configure le cache (service worker et manifeste revalidés, `assets/` et `icons/` mis en cache) et les en-têtes de sécurité ; `.vercelignore` exclut `.claude/`, `brand/`, `mobile/` et les fichiers Markdown du déploiement.
+`vercel.json` configure le cache (service worker et manifeste revalidés, `assets/` et `icons/` mis en cache) et les en-têtes de sécurité ; `.vercelignore` exclut `.claude/`, `brand/`, `mobile/`, `repdb-free/`, `screenshots-inspiration/` et les fichiers Markdown du déploiement.
 
 ## Application mobile
 
@@ -139,6 +139,14 @@ Les 20 fichiers utilisés sont dans `assets/` au format **WebP 700 × 700** : 9 
 - `assets/squat-bulgare.webp` est un fichier orphelin présent dans le dossier mais non référencé par l’application ni précaché ; il ne fait pas partie des 20 illustrations.
 - **Droits** : les illustrations originales appartiennent à leurs auteurs / à weighttraining.guide. Elles conviennent ici à un usage personnel. Pour une diffusion publique de l’application, vérifie la licence des planches ou remplace les fichiers de `assets/` par des visuels dont tu détiens les droits (il suffit de conserver les mêmes noms de fichiers).
 
+### Illustrations du catalogue mobile
+
+Le catalogue mobile compte 32 exercices, tous illustrés : les 20 illustrations historiques de la PWA/wtg (weighttraining.guide, usage personnel, voir ci-dessus) restent inchangées dans `mobile/assets/exercises/`, et les 12 exercices ajoutés au catalogue mobile utilisent une image fixe **RepDB** (`repdb-free/images/flat/`, WebP 512 × 512) sous licence RepDB Free Tier — usage dans l’application avec attribution visible.
+
+- **Attribution** : « Exercise data by [RepDB](https://repdb.co) » (écran de crédits de l’app mobile et dans ce dépôt).
+- **Mapping** : `pompes-inclinees`, `dips-banc`, `rowing-elastique`, `tirage-haltere`, `squat-gobelet`, `fentes`, `pont-fessier`, `hip-thrust`, `planche-laterale`, `mountain-climbers`, `burpees`, `developpe-epaules-halteres` (une image fixe par exercice, pas d’animation start/peak).
+- **Source et redistribution** : `repdb-free/` (dataset et images sources) n’est **pas versionné** ni déployé (ignoré par `.gitignore` et `.vercelignore`) car le dataset n’est pas redistribuable ; seules les 12 images WebP nécessaires sont copiées dans `mobile/assets/exercises/`. Voir la licence complète dans `repdb-free/LICENSE.md` (archive locale).
+
 ### Structure de la PWA
 
 ```
@@ -170,9 +178,9 @@ L’icône est un **B** dont les deux bols sont deux plaques de fonte percées (
 ## Données personnelles et usage
 
 - **Usage personnel, pas de publication App Store** : Soma n’est pas distribué sur l’App Store (issues #4 et #5 fermées). L’app mobile s’installe via Expo Go ou un dev build sur appareils personnels.
-- **Illustrations** : les images adaptées de weighttraining.guide sont limitées à un usage personnel. Toute diffusion publique de l’application imposerait de les remplacer (voir la section Illustrations).
+- **Illustrations** : les 20 images historiques adaptées de weighttraining.guide restent limitées à un usage personnel ; toute diffusion publique imposerait de les remplacer. Les 12 illustrations des exercices ajoutés au catalogue mobile proviennent de RepDB (licence Free Tier, usage personnel ou commercial dans l’application avec attribution visible « Exercise data by RepDB (repdb.co) ») ; le dataset source `repdb-free/` n’est pas versionné ni redistribué.
 - **PWA historique** : aucune donnée n’est envoyée à un service tiers ni à un compte. Les séances et réglages restent dans le `localStorage` de l’appareil ; le seul transfert possible est l’export JSON déclenché par l’utilisateur (pour l’app mobile). Le site étant hébergé sur Vercel, la simple consultation télécharge les fichiers statiques et les requêtes normales d’hébergement sont traitées par Vercel.
-- **Application mobile** : sans compte, les données restent uniquement sur l’appareil (AsyncStorage) et l’app ne fait aucun appel réseau de données ; le seul accès externe est le lien facultatif vers weighttraining.guide ouvert à la demande. Les services en ligne prévus — comptes et synchronisation Supabase en **P1**, partage en **P4**, coach IA via une Edge Function Supabase (Groq / NVIDIA NIM) en **P5** — ne s’activeront qu’avec un compte et un consentement explicite ; la politique de confidentialité HTML et l’écran de consentement sont prévus au lot **P1.5**.
+- **Application mobile** : sans compte, les données restent uniquement sur l’appareil (AsyncStorage) et l’app ne fait aucun appel réseau de données ; les seuls accès externes sont les liens facultatifs vers weighttraining.guide et repdb.co (crédits) ouverts à la demande. Les services en ligne prévus — comptes et synchronisation Supabase en **P1**, partage en **P4**, coach IA via une Edge Function Supabase (Groq / NVIDIA NIM) en **P5** — ne s’activeront qu’avec un compte et un consentement explicite ; la politique de confidentialité HTML et l’écran de consentement sont prévus au lot **P1.5**.
 
 ## Structure du dépôt
 
@@ -181,11 +189,11 @@ L’icône est un **B** dont les deux bols sont deux plaques de fonte percées (
 ├── index.html, styles.css, app.js, sw.js   # PWA historique à la racine
 ├── assets/, icons/, favicon.*, manifest.webmanifest
 ├── vercel.json                 # cache et en-têtes Vercel (PWA)
-├── .vercelignore               # exclut .claude/, brand/, mobile/, *.md
+├── .vercelignore               # exclut .claude/, brand/, mobile/, repdb-free/, screenshots-inspiration/, *.md
 ├── mobile/                     # application Expo / React Native
 │   ├── app/                    # routes Expo Router (onglets Séances, Progrès, programmes, éditeur de séance, lecteur)
 │   ├── src/                    # domaine (catalogue 32 exercices, programmes, schéma v3), stockage AsyncStorage, écrans, lecteur générique, feedback, thème, UI, import PWA
-│   ├── assets/                 # icônes, splash, sons, 20 illustrations
+│   ├── assets/                 # icônes, splash, sons, 32 illustrations (20 weighttraining.guide + 12 RepDB)
 │   ├── __tests__/              # tests Jest + RNTL
 │   ├── .maestro/               # flows e2e Maestro
 │   ├── app.json / app.config.ts / eas.json

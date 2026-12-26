@@ -193,7 +193,8 @@ describe('SessionEditorScreen', () => {
     await fireEvent.press(screen.getByTestId('exercise-option-burpees'));
     expect(screen.getByTestId('exercise-picker-confirm')).toHaveTextContent('Ajouter 1 exercice');
     await fireEvent.press(screen.getByTestId('exercise-picker-confirm'));
-    expect(screen.getByTestId('editor-exercise-fallback-ex-4')).toBeOnTheScreen();
+    expect(screen.getByTestId('editor-exercise-image-ex-4')).toBeOnTheScreen();
+    expect(screen.queryByTestId('editor-exercise-fallback-ex-4')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('save-session-button'));
     expect(
@@ -292,8 +293,8 @@ describe('SessionEditorScreen', () => {
       'Remplacer par cet exercice'
     );
     await fireEvent.press(screen.getByTestId('exercise-picker-confirm'));
-    expect(screen.getByTestId('editor-exercise-fallback-ex-1')).toBeOnTheScreen();
-    expect(screen.queryByTestId('editor-exercise-image-ex-1')).toBeNull();
+    expect(screen.getByTestId('editor-exercise-image-ex-1')).toBeOnTheScreen();
+    expect(screen.queryByTestId('editor-exercise-fallback-ex-1')).toBeNull();
     expect(screen.getByTestId('exercise-summary-ex-1')).toHaveTextContent('4 × 8-15 · repos 90 s');
 
     await fireEvent.press(screen.getByTestId('save-session-button'));

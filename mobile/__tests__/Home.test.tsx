@@ -80,6 +80,7 @@ describe('SeancesScreen', () => {
     expect(screen.getByTestId('list-count')).toHaveTextContent('10 exercices · 32 séries');
     expect(screen.getAllByText(/^Repos \d+ s$/)).toHaveLength(10);
     expect(screen.getByRole('link', { name: 'weighttraining.guide' })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'RepDB (repdb.co)' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Commencer la séance A' })).toBeOnTheScreen();
     expect(screen.getByText('La séance reste en cours même si tu fermes l’app.')).toBeOnTheScreen();
 

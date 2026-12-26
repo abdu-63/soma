@@ -51,3 +51,19 @@ jest.mock('expo-keep-awake', () => ({
   isAvailableAsync: jest.fn(async () => true),
   useKeepAwake: jest.fn(),
 }));
+
+// Stockage chiffré de la session Supabase : mémoire volatile, sans accès Keychain/Keystore.
+jest.mock('expo-secure-store', () => {
+  const values = new Map();
+  return {
+    AFTER_FIRST_UNLOCK: 'AFTER_FIRST_UNLOCK',
+    WHEN_UNLOCKED: 'WHEN_UNLOCKED',
+    getItemAsync: jest.fn(async (key) => (values.has(key) ? values.get(key) : null)),
+    setItemAsync: jest.fn(async (key, value) => {
+      values.set(key, value);
+    }),
+    deleteItemAsync: jest.fn(async (key) => {
+      values.delete(key);
+    }),
+  };
+});

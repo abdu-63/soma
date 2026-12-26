@@ -27,3 +27,7 @@ mobile/.expo-shared/
 *.p12
 *.key
 *.mobileprovision
+
+# Datasets et références non versionnés
+repdb-free/
+screenshots-inspiration/

@@ -247,6 +247,103 @@ supabase migration up
 - **`.vercelignore`** (racine) : exclut `.env` et `.env.*` du déploiement Vercel
   de la PWA.
 
+## Configuration Auth P1.2 (code OTP à 6 chiffres)
+
+L'application utilise `supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })`
+puis `verifyOtp({ email, token, type: 'email' })`. **Par défaut, le modèle
+« Magic Link » de Supabase envoie un lien (`{{ .ConfirmationURL }}`), pas un
+code à 6 chiffres** : sans la configuration ci-dessous, la connexion Compte
+échouera (le message reçu ne contient aucun code).
+
+Ces réglages se font **manuellement dans le Dashboard** du projet **Soma
+`oxxdlmnhbnbvdblyafxx`**
+(`https://supabase.com/dashboard/project/oxxdlmnhbnbvdblyafxx`) : aucun
+Personal Access Token Management n'est configuré sur cette machine et le MCP
+Supabase local pointe sur CinéLyon (interdit pour Soma). Aucune migration SQL
+n'est nécessaire pour l'Auth.
+
+### 1. Modèle d'e-mail avec `{{ .Token }}`
+
+Dashboard → **Authentication → Emails** (ou **Email Templates**) :
+
+1. Ouvrir le modèle **Magic Link** (et, selon le parcours de création de
+   compte, **Confirm signup** / **Email OTP** s'il est proposé séparément).
+2. **Retirer** le lien magique `{{ .ConfirmationURL }}` (l'app n'utilise pas
+   de deep link : `detectSessionInUrl: false`).
+3. Inclure le code à 6 chiffres `{{ .Token }}` dans l'objet, le texte et le
+   HTML. Exemple d'objet : `Code de connexion Soma`.
+4. Exemple de contenu **texte** :
+
+```text
+Ton code de connexion Soma : {{ .Token }}
+
+Ce code expire dans 10 minutes. Ne le partage avec personne.
+Si tu n'es pas à l'origine de cette demande, ignore cet e-mail.
+```
+
+5. Exemple de contenu **HTML** (code lisible, sans lien) :
+
+```html
+<p>Bonjour,</p>
+<p>Ton code de connexion Soma est :</p>
+<p style="font-size: 28px; font-weight: 700; letter-spacing: 6px">{{ .Token }}</p>
+<p>Ce code expire dans 10 minutes. Ne le partage avec personne.</p>
+<p>Si tu n'es pas à l'origine de cette demande, ignore cet e-mail.</p>
+```
+
+6. Enregistrer, puis vérifier en demandant un code depuis l'écran
+   **Progrès → Réglages → Compte** sur l'appareil : l'e-mail doit contenir
+   6 chiffres et non un bouton/lien de confirmation.
+
+### 2. Durée d'expiration OTP
+
+Dashboard → **Authentication → Providers → Email** (ou
+**Authentication → Settings → Auth settings**, selon l'interface) :
+régler **Email OTP Expiration** sur **300 à 600 secondes** (5 à 10 minutes).
+Valeur conseillée : **600 s** (10 minutes), cohérente avec l'exemple de
+modèle ci-dessus. Ne pas laisser une durée très longue (sécurité) ni trop
+courte (l'utilisateur doit avoir le temps de relever l'e-mail).
+
+### 3. Limites de débit Auth (Dashboard → Authentication → Rate Limits)
+
+Valeurs conseillées pour un usage personnel (à ajuster si l'IP partagée
+gêne) :
+
+| Limite | Valeur conseillée | Remarque |
+| --- | --- | --- |
+| E-mails envoyés par heure (par compte / e-mail) | **3 à 5 / h** | Le défaut Supabase est souvent plus bas (2 / h) ; ne pas monter trop haut. |
+| Vérifications de jeton / OTP par heure (par IP et compte) | **10 à 20 / h** | Freine le bruteforce du code à 6 chiffres. |
+| Inscriptions (Sign ups) par heure par IP | **5 à 10 / h** | `shouldCreateUser: true` crée le compte au premier code ; limite les comptes jetables. |
+| Envois / requêtes Auth par IP | garder les valeurs par défaut ou **10 à 20 / h** | À durcir si abus constaté dans les logs Auth. |
+
+Le client applique en plus un **cooldown de 60 s** après un envoi réussi et
+réutilise le délai renvoyé par Supabase (`retryAfterSec`) après un **429** :
+c'est un confort d'interface, **pas une barrière de sécurité** — les limites
+serveur du Dashboard restent la référence.
+
+Si des limites plus fines par compte/IP sont nécessaires (anti-abus,
+CAPTCHA Turnstile/hCaptcha, quotas applicatifs), prévoir côté serveur un
+**hook / proxy Edge Function** autour de l'envoi OTP (clé `service_role`
+uniquement côté serveur, jamais dans l'app) ; ce n'est pas implémenté en
+P1.2 et le CAPTCHA est prévu en P5.1. Les limites Dashboard suffisent pour
+démarrer.
+
+### 4. Prérequis dev build (`expo-secure-store`)
+
+La session Auth est stockée dans **`expo-secure-store`** (hors AsyncStorage)
+et le plugin `expo-secure-store` a été ajouté à `mobile/app.json`. Expo Go
+inclut le module, mais un **dev build déjà installé** doit être régénéré par
+l'utilisateur après cette modification :
+
+```bash
+cd mobile
+npx expo prebuild --no-install
+npx expo run:ios --device   # ou npx expo run:android --device
+```
+
+Sans re-prebuild, un ancien dev build peut ne pas embarquer le module natif
+SecureStore. Aucun build n'est lancé par un agent.
+
 ## Enregistrer la migration dans `supabase_migrations.schema_migrations`
 
 - La migration initiale y est déjà enregistrée : ligne
@@ -303,10 +400,13 @@ notify pgrst, 'reload schema';
 
 - **P1.2 — Authentification optionnelle par code e-mail (OTP)** : pas de
   changement de schéma prévu côté `public` (Supabase Auth gère `auth.users`,
-  le trigger crée `profiles`/`user_settings`). Reste : configuration Auth
-  (OTP e-mail, modèles), limitation des envois par IP/compte (Edge Function ou
-  hook), app (mode local par défaut, session dans `expo-secure-store`, écran
-  Compte, `EXPO_PUBLIC_SUPABASE_URL`/`EXPO_PUBLIC_SUPABASE_ANON_KEY`).
+  le trigger crée `profiles`/`user_settings`). Côté app : mode local par
+  défaut, session dans `expo-secure-store`, écran Compte et cooldown 60 s
+  livrés. **Reste à faire manuellement dans le Dashboard** : configuration
+  Auth OTP décrite ci-dessus (modèle « Magic Link » avec `{{ .Token }}`,
+  expiration 300–600 s, limites de débit), puis re-prebuild du dev build pour
+  `expo-secure-store`. Limitation serveur plus fine par IP/compte : optionnelle
+  (hook / Edge Function), non implémentée en P1.2.
 - **P1.3 — Liaison local → compte et suppression** : conversion des ids
   locaux en UUID (programmes, séances, lignes d'exercices, logs) ou table de
   correspondance ; fusion sans perte ; Edge Function de suppression de compte
