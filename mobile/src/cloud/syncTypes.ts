@@ -8,11 +8,17 @@ import type {
   RevokeConsentResult,
 } from './types';
 
-/** Réglages envoyés à l'upsert `user_settings` (sync continue P1.4a/P1.4b). */
+/** Réglages envoyés à l'upsert `user_settings` (sync continue P1.4a/P1.4b/P3.1). */
 export interface SyncUserSettingsRow {
   user_id: string;
   theme: ThemePreference;
   sound: boolean;
+  timezone: string | null;
+  reminders_enabled: boolean;
+  reminder_days: number[];
+  reminder_time: string;
+  reminder_program_id: string | null;
+  reminder_session_id: string | null;
   deleted_at: null;
 }
 
@@ -21,6 +27,14 @@ export interface CloudUserSettingsRow {
   user_id: string;
   theme: ThemePreference;
   sound: boolean;
+  timezone: string | null;
+  reminders_enabled: boolean;
+  reminder_days: number[];
+  reminder_time: string;
+  reminder_program_id: string | null;
+  reminder_session_id: string | null;
+  /** false = colonnes rappels absentes côté serveur (avant migration 0008) : les champs rappels ci-dessus sont des valeurs par défaut à ignorer. */
+  remindersSupported: boolean;
   revision: number;
   updated_at: string;
   deleted_at: string | null;
@@ -184,6 +198,12 @@ export interface SyncMutationResult {
   updated: boolean;
   revision: number | null;
   updated_at: string | null;
+  /**
+   * Présent sur les mutations `user_settings` : indique si le serveur a
+   * accepté les colonnes rappels (migration 0008) ou si l'écriture a dû se
+   * replier sur theme/sound/timezone (false = rappels non synchronisés).
+   */
+  remindersSupported?: boolean;
 }
 
 /**

@@ -12,7 +12,9 @@ import {
   MAX_HISTORY,
   customProgramSchema,
   defaultAppState,
+  defaultReminderSettings,
   reconcileProgramSelection,
+  reconcileReminderTarget,
   type AppState,
   type CustomProgram,
   type Settings,
@@ -36,6 +38,7 @@ import {
   buildProgramPayload,
   buildSettingsRow,
   buildWorkoutLogInsert,
+  convertServerReminders,
   convertServerSettings,
   convertServerWorkoutLog,
   fingerprintLog,
@@ -43,6 +46,7 @@ import {
   fingerprintSettings,
   normalizeEntityKey,
   parseIsoDateMs,
+  sameReminderSettings,
 } from './syncMapping';
 import { mergeRemoteSyncData } from './syncMerge';
 import { reconcileProgramAggregate, type ProgramReconcilePlan } from './syncProgramReconcile';
@@ -164,6 +168,7 @@ function createUserState(userId: string, state: AppState): SyncUserState {
     baselineEpoch: 0,
     lastPulledAt: null,
     snapshot,
+    settingsRemindersSupported: true,
     bases: emptyBases(),
     outbox: [],
     operationCounter: 0,
@@ -406,7 +411,9 @@ export class SyncEngine {
       return;
     }
     const state = this.store.getState();
-    const model = buildLocalSyncModel(state);
+    const model = buildLocalSyncModel(state, {
+      remindersSupported: record.settingsRemindersSupported,
+    });
     record.snapshot = {
       settings: model.settingsFingerprint,
       programs: { ...model.programs },
@@ -574,7 +581,9 @@ export class SyncEngine {
    * pour les seules clés présentes dans son outbox (file propre au compte).
    */
   private rebaseSnapshot(record: SyncUserState, state: AppState): void {
-    const model = buildLocalSyncModel(state);
+    const model = buildLocalSyncModel(state, {
+      remindersSupported: record.settingsRemindersSupported,
+    });
     const snapshot: SyncSnapshot = {
       settings: model.settingsFingerprint,
       programs: { ...model.programs },
@@ -704,7 +713,9 @@ export class SyncEngine {
   private reconcileOutbox(state: AppState): boolean {
     const record = this.activeState;
     if (!record) return false;
-    const model = buildLocalSyncModel(state);
+    const model = buildLocalSyncModel(state, {
+      remindersSupported: record.settingsRemindersSupported,
+    });
     interface DesiredOperation {
       entity: SyncOperation['entity'];
       entityId: string;
@@ -828,7 +839,9 @@ export class SyncEngine {
   }
 
   private pruneObsoleteLocalEntries(record: SyncUserState, state: AppState): void {
-    const model = buildLocalSyncModel(state);
+    const model = buildLocalSyncModel(state, {
+      remindersSupported: record.settingsRemindersSupported,
+    });
     for (const key of Object.keys(record.snapshot.programs)) {
       if (
         !(key in model.programs) &&
@@ -1234,9 +1247,15 @@ export class SyncEngine {
     isCurrent: () => boolean
   ): Promise<OpOutcome> {
     const now = this.now();
-    const settings = this.store.getState().settings;
-    const row = buildSettingsRow(userId, settings);
-    const appliedFingerprint = fingerprintSettings(settings);
+    const state = this.store.getState();
+    const settings = state.settings;
+    const reminders = state.reminders;
+    const row = buildSettingsRow(userId, settings, reminders);
+    const localSupportsReminders = record.settingsRemindersSupported !== false;
+    const appliedFingerprint = fingerprintSettings(
+      settings,
+      localSupportsReminders ? reminders : null
+    );
     let conflicts = 0;
 
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
@@ -1251,11 +1270,20 @@ export class SyncEngine {
         return this.failureFromCloudError(result.error);
       }
       if (result.data?.updated) {
+        const serverSupportsReminders = result.data.remindersSupported !== false;
+        record.settingsRemindersSupported = serverSupportsReminders;
         record.bases.settings = {
           revision: result.data.revision ?? (base?.revision ?? 0) + 1,
           updatedAt: result.data.updated_at ?? new Date(now).toISOString(),
         };
-        return { status: 'ok', conflicts, localFingerprint: appliedFingerprint };
+        return {
+          status: 'ok',
+          conflicts,
+          localFingerprint: fingerprintSettings(
+            settings,
+            serverSupportsReminders ? reminders : null
+          ),
+        };
       }
 
       const serverResult = await client.pullUserSettings(userId, null);
@@ -1266,24 +1294,54 @@ export class SyncEngine {
         record.bases.settings = null;
         continue;
       }
+      const serverSupportsReminders = serverRow.remindersSupported !== false;
+      record.settingsRemindersSupported = serverSupportsReminders;
       if (serverRow.deleted_at !== null) {
         conflicts += 1;
         const fallback = defaultAppState().settings;
-        if (fingerprintSettings(this.store.getState().settings) === appliedFingerprint) {
-          this.applyInternalState((current) =>
-            sameSettings(current.settings, fallback) ? current : { ...current, settings: fallback }
-          );
+        const fallbackReminders = defaultReminderSettings();
+        const currentState = this.store.getState();
+        if (
+          fingerprintSettings(
+            currentState.settings,
+            localSupportsReminders ? currentState.reminders : null
+          ) === appliedFingerprint
+        ) {
+          this.applyInternalState((current) => {
+            const nextReminders = serverSupportsReminders
+              ? reconcileReminderTarget(fallbackReminders, current.programs)
+              : current.reminders;
+            if (
+              sameSettings(current.settings, fallback) &&
+              sameReminderSettings(current.reminders, nextReminders)
+            ) {
+              return current;
+            }
+            return { ...current, settings: fallback, reminders: nextReminders };
+          });
         }
-        record.snapshot.settings = fingerprintSettings(fallback);
+        record.snapshot.settings = fingerprintSettings(
+          fallback,
+          serverSupportsReminders ? fallbackReminders : null
+        );
         record.bases.settings = null;
         return { status: 'ok', conflicts };
       }
       const serverSettings = convertServerSettings(serverRow);
       if (!serverSettings) return { status: 'validation', error: createValidationSyncError(now) };
+      const serverReminders = serverSupportsReminders
+        ? reconcileReminderTarget(convertServerReminders(serverRow), this.store.getState().programs)
+        : reminders;
       const serverBase = { revision: serverRow.revision, updatedAt: serverRow.updated_at };
-      if (sameSettings(settings, serverSettings)) {
+      const sameSettingsAndReminders =
+        sameSettings(settings, serverSettings) &&
+        (!serverSupportsReminders || sameReminderSettings(reminders, serverReminders));
+      if (sameSettingsAndReminders) {
         record.bases.settings = serverBase;
-        record.snapshot.settings = fingerprintSettings(serverSettings);
+        record.snapshot.settings = fingerprintSettings(
+          serverSettings,
+          serverSupportsReminders ? serverReminders : null
+        );
         return { status: 'ok', conflicts };
       }
 
@@ -1302,10 +1360,30 @@ export class SyncEngine {
       }
 
       conflicts += 1;
-      if (fingerprintSettings(this.store.getState().settings) === appliedFingerprint) {
-        this.applyInternalState((current) => ({ ...current, settings: serverSettings }));
+      const currentState = this.store.getState();
+      if (
+        fingerprintSettings(
+          currentState.settings,
+          localSupportsReminders ? currentState.reminders : null
+        ) === appliedFingerprint
+      ) {
+        this.applyInternalState((current) => {
+          const nextReminders = serverSupportsReminders
+            ? reconcileReminderTarget(serverReminders, current.programs)
+            : current.reminders;
+          if (
+            sameSettings(current.settings, serverSettings) &&
+            sameReminderSettings(current.reminders, nextReminders)
+          ) {
+            return current;
+          }
+          return { ...current, settings: serverSettings, reminders: nextReminders };
+        });
       }
-      record.snapshot.settings = fingerprintSettings(serverSettings);
+      record.snapshot.settings = fingerprintSettings(
+        serverSettings,
+        serverSupportsReminders ? serverReminders : null
+      );
       record.bases.settings = serverBase;
       return { status: 'ok', conflicts };
     }
@@ -2105,6 +2183,7 @@ export class SyncEngine {
     if (record.deferredProgramKeys.length === 0) {
       record.lastPulledAt = nextCursor;
     }
+    record.settingsRemindersSupported = merge.settingsRemindersSupported;
     record.snapshot = merge.snapshot;
     record.bases = merge.bases;
 

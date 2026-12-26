@@ -250,6 +250,26 @@ export function parsePwaExport(
       }
       const validation = appStateSchema.safeParse(parsed);
       if (!validation.success) {
+        // Export sans programmes mais rappels ciblant un programme local conservé :
+        // revalide avec les programmes locaux, puis fusionne/réconcilie ensuite.
+        const rawPrograms = Array.isArray(parsed.programs) ? parsed.programs : [];
+        if (current && rawPrograms.length === 0) {
+          const mergedRaw = {
+            ...parsed,
+            programs: current.programs,
+            selectedProgramId: current.selectedProgramId,
+            selectedProgramSessionId: current.selectedProgramSessionId,
+          };
+          if (appStateSchema.safeParse(mergedRaw).success) {
+            const mergedState = parseAppState(mergedRaw, now);
+            return {
+              ok: true,
+              state: mergedState,
+              summary: buildSummary(mergedState, 0),
+              warnings: [],
+            };
+          }
+        }
         return { ok: false, error: PWA_EXPORT_MESSAGES.invalidV3 };
       }
       const merged = mergeWithCurrentPrograms(parseAppState(validation.data, now), current);

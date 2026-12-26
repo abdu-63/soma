@@ -11,12 +11,18 @@ import {
   type SyncWorkoutLogInsert,
 } from '@/cloud';
 import {
+  PRESET_PROGRAM_ID,
   customProgramSchema,
+  defaultReminderSettings,
+  isValidReminderTime,
+  isValidTimeZone,
+  normalizeReminderDays,
   workoutLogSchema,
   type AppState,
   type CustomProgram,
   type CustomProgramExercise,
   type CustomProgramSession,
+  type ReminderSettings,
   type Settings,
   type ThemePreference,
   type WorkoutLog,
@@ -80,8 +86,37 @@ function normalizedName(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export function fingerprintSettings(settings: Settings): string {
-  return hashPair(JSON.stringify({ theme: settings.theme, sound: settings.sound }));
+export function fingerprintSettings(
+  settings: Settings,
+  reminders: ReminderSettings | null
+): string {
+  const payload: Record<string, unknown> = {
+    theme: settings.theme,
+    sound: settings.sound,
+  };
+  if (reminders !== null) {
+    payload.reminders = {
+      enabled: reminders.enabled,
+      days: [...reminders.days],
+      time: reminders.time,
+      timezone: reminders.timezone,
+      programId: reminders.programId,
+      sessionId: reminders.sessionId,
+    };
+  }
+  return hashPair(JSON.stringify(payload));
+}
+
+export function sameReminderSettings(a: ReminderSettings, b: ReminderSettings): boolean {
+  return (
+    a.enabled === b.enabled &&
+    a.time === b.time &&
+    a.timezone === b.timezone &&
+    a.programId === b.programId &&
+    a.sessionId === b.sessionId &&
+    a.days.length === b.days.length &&
+    a.days.every((day, index) => day === b.days[index])
+  );
 }
 
 export function fingerprintProgram(program: CustomProgram): string {
@@ -125,7 +160,11 @@ export function fingerprintLog(log: WorkoutLog): string {
 }
 
 /** Modèle local synchronisable : la séance active et les sélections sont exclues. */
-export function buildLocalSyncModel(state: AppState): LocalSyncModel {
+export function buildLocalSyncModel(
+  state: AppState,
+  options: { remindersSupported?: boolean } = {}
+): LocalSyncModel {
+  const remindersIncluded = options.remindersSupported !== false;
   const programs: Record<string, string> = {};
   for (const program of state.programs) {
     const key = normalizeEntityKey(program.id);
@@ -138,7 +177,14 @@ export function buildLocalSyncModel(state: AppState): LocalSyncModel {
     if (!key || key in logs) continue;
     logs[key] = fingerprintLog(log);
   }
-  return { settingsFingerprint: fingerprintSettings(state.settings), programs, logs };
+  return {
+    settingsFingerprint: fingerprintSettings(
+      state.settings,
+      remindersIncluded ? state.reminders : null
+    ),
+    programs,
+    logs,
+  };
 }
 
 export function parseIsoDateMs(value: string | null | undefined): number | null {
@@ -203,16 +249,59 @@ export function buildProgramBaseFromRemote(row: CloudProgramAggregateRow): SyncP
   };
 }
 
-export function convertServerSettings(row: {
+export interface ServerSettingsLike {
   theme: unknown;
   sound: unknown;
   deleted_at?: string | null;
-}): Settings | null {
+  timezone?: unknown;
+  reminders_enabled?: unknown;
+  reminder_days?: unknown;
+  reminder_time?: unknown;
+  reminder_program_id?: unknown;
+  reminder_session_id?: unknown;
+}
+
+export function convertServerSettings(row: ServerSettingsLike): Settings | null {
   if (row.deleted_at) return null;
   const theme: ThemePreference | null =
     row.theme === 'auto' || row.theme === 'light' || row.theme === 'dark' ? row.theme : null;
   if (!theme || typeof row.sound !== 'boolean') return null;
   return { theme, sound: row.sound };
+}
+
+function nullableId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= 64 ? trimmed : null;
+}
+
+/**
+ * Convertit les colonnes rappels de `user_settings` (migration 0008) en modèle
+ * local. Les champs absents (anciens clients / serveur avant 0008) prennent
+ * les valeurs par défaut : rappels désactivés, aucun jour, 18:00.
+ */
+export function convertServerReminders(row: ServerSettingsLike): ReminderSettings {
+  const fallback = defaultReminderSettings();
+  const time =
+    typeof row.reminder_time === 'string' && isValidReminderTime(row.reminder_time)
+      ? row.reminder_time
+      : fallback.time;
+  const timezone = isValidTimeZone(row.timezone) ? row.timezone.trim() : null;
+  const days = normalizeReminderDays(row.reminder_days);
+  const programId = nullableId(row.reminder_program_id);
+  let sessionId = nullableId(row.reminder_session_id);
+  if (programId === null) sessionId = null;
+  else if (programId === PRESET_PROGRAM_ID && sessionId !== 'A' && sessionId !== 'B') {
+    sessionId = null;
+  }
+  return {
+    enabled: row.reminders_enabled === true && days.length > 0,
+    days,
+    time,
+    timezone,
+    programId,
+    sessionId,
+  };
 }
 
 function pickChildId(
@@ -341,8 +430,23 @@ export function convertServerWorkoutLog(row: CloudWorkoutLogRow): WorkoutLog | n
   return parsed.success ? parsed.data : null;
 }
 
-export function buildSettingsRow(userId: string, settings: Settings): SyncUserSettingsRow {
-  return { user_id: userId, theme: settings.theme, sound: settings.sound, deleted_at: null };
+export function buildSettingsRow(
+  userId: string,
+  settings: Settings,
+  reminders: ReminderSettings = defaultReminderSettings()
+): SyncUserSettingsRow {
+  return {
+    user_id: userId,
+    theme: settings.theme,
+    sound: settings.sound,
+    timezone: reminders.timezone,
+    reminders_enabled: reminders.enabled,
+    reminder_days: [...reminders.days],
+    reminder_time: reminders.time,
+    reminder_program_id: reminders.programId,
+    reminder_session_id: reminders.sessionId,
+    deleted_at: null,
+  };
 }
 
 /** Prépare le payload d'un programme local (clés = ids locaux, ordre conservé). */

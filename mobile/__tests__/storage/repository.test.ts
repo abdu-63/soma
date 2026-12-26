@@ -107,6 +107,14 @@ function makeV2State(): AppState {
     programs: [],
     selectedProgramId: PRESET_PROGRAM_ID,
     selectedProgramSessionId: null,
+    reminders: {
+      enabled: false,
+      days: [],
+      time: '18:00',
+      timezone: null,
+      programId: null,
+      sessionId: null,
+    },
   };
 }
 

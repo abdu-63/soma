@@ -4,21 +4,26 @@ import {
   MAX_USER_PROGRAMS,
   PRESET_PROGRAM_ID,
   appStateSchema,
+  defaultReminderSettings,
   reconcileProgramSelection,
+  reconcileReminderTarget,
   type AppState,
   type CustomProgram,
+  type ReminderSettings,
   type WorkoutLog,
 } from '@/domain';
 
 import {
   buildProgramBaseFromRemote,
   convertServerProgram,
+  convertServerReminders,
   convertServerSettings,
   convertServerWorkoutLog,
   fingerprintLog,
   fingerprintProgram,
   fingerprintSettings,
   normalizeEntityKey,
+  sameReminderSettings,
 } from './syncMapping';
 import type { SyncBases, SyncOperation, SyncSnapshot, SyncUserState } from './syncTypes';
 
@@ -48,6 +53,8 @@ export type MergeRemoteResult =
       droppedOutboxKeys: string[];
       /** Programmes dont le changement distant est différé (séance active). */
       deferredProgramKeys: string[];
+      /** false = serveur sans colonnes rappels (0008) : rappels exclus du snapshot. */
+      settingsRemindersSupported: boolean;
     }
   | { ok: false };
 
@@ -137,10 +144,20 @@ export function mergeRemoteSyncData(
 
   const dirtySettings = dirty.has('settings:settings');
   let settings = current.settings;
+  let reminders: ReminderSettings = current.reminders;
   let settingsChanged = false;
+  const wasRemindersUnsupported = sync.settingsRemindersSupported === false;
+  const remindersSupported =
+    remote.settings !== null
+      ? remote.settings.remindersSupported !== false
+      : !wasRemindersUnsupported;
+  const snapshotSettingsFingerprint = (
+    nextSettings: AppState['settings'],
+    nextReminders: ReminderSettings
+  ): string => fingerprintSettings(nextSettings, remindersSupported ? nextReminders : null);
   let snapshotSettings: string | null = dirtySettings
     ? sync.snapshot.settings
-    : fingerprintSettings(settings);
+    : snapshotSettingsFingerprint(settings, reminders);
   let pushLocalSettings = false;
 
   if (remote.settings && !dirtySettings) {
@@ -149,21 +166,56 @@ export function mergeRemoteSyncData(
       remote.settings.theme === 'auto' &&
       remote.settings.sound === true &&
       remote.settings.revision <= 1;
+    const convertedSettings = convertServerSettings(remote.settings);
+    const convertedReminders = remindersSupported
+      ? convertServerReminders(remote.settings)
+      : reminders;
     if (legacyDefault && sync.lastPulledAt === null && bases.settings === null) {
       // Compte neuf avant alignement serveur : le défaut historique
-      // (auto/true, revision 1) ne doit pas écraser le thème local choisi.
-      if (!sameSettings(settings, { theme: 'auto', sound: true })) {
+      // (auto/true, revision 1) ne doit pas écraser les réglages locaux choisis.
+      const settingsDiffer = !sameSettings(settings, { theme: 'auto', sound: true });
+      const remindersDiffer =
+        remindersSupported && !sameReminderSettings(reminders, convertedReminders);
+      if (settingsDiffer || remindersDiffer) {
         pushLocalSettings = true;
         snapshotSettings = null;
       }
-    } else {
-      const nextSettings = convertServerSettings(remote.settings);
-      if (nextSettings) {
-        if (!sameSettings(settings, nextSettings)) {
-          settings = nextSettings;
+    } else if (convertedSettings) {
+      if (remindersSupported) {
+        const untouchedRemindersDefault =
+          (remote.settings.revision <= 1 || wasRemindersUnsupported) &&
+          sameReminderSettings(convertedReminders, defaultReminderSettings());
+        const preserveLocalReminders =
+          untouchedRemindersDefault && !sameReminderSettings(reminders, convertedReminders);
+        if (preserveLocalReminders) {
+          // Ligne `user_settings` créée par défaut (révision 1) ou serveur qui
+          // vient de recevoir 0008 : les rappels locaux non désactivés ne
+          // doivent pas être écrasés au pull.
+          pushLocalSettings = true;
+          snapshotSettings = null;
+        }
+        const nextReminders = preserveLocalReminders ? reminders : convertedReminders;
+        if (!sameSettings(settings, convertedSettings)) {
+          settings = convertedSettings;
           settingsChanged = true;
         }
-        snapshotSettings = fingerprintSettings(nextSettings);
+        if (!sameReminderSettings(reminders, nextReminders)) {
+          reminders = nextReminders;
+          settingsChanged = true;
+        }
+        if (!pushLocalSettings) {
+          snapshotSettings = snapshotSettingsFingerprint(convertedSettings, nextReminders);
+        }
+      } else {
+        // Serveur legacy (sans migration 0008) : les rappels restent locaux et
+        // hors du snapshot comparé ; seuls thème/son/fuseau se synchronisent.
+        if (!sameSettings(settings, convertedSettings)) {
+          settings = convertedSettings;
+          settingsChanged = true;
+        }
+        if (!pushLocalSettings) {
+          snapshotSettings = snapshotSettingsFingerprint(convertedSettings, reminders);
+        }
       }
     }
     if (remote.settings.deleted_at === null) {
@@ -175,7 +227,9 @@ export function mergeRemoteSyncData(
       bases.settings = null;
     }
   }
-  if (!dirtySettings && !pushLocalSettings) snapshotSettings = fingerprintSettings(settings);
+  if (!dirtySettings && !pushLocalSettings) {
+    snapshotSettings = snapshotSettingsFingerprint(settings, reminders);
+  }
 
   const programs: CustomProgram[] = current.programs.slice();
   const programSnapshot: Record<string, string> = { ...sync.snapshot.programs };
@@ -392,11 +446,18 @@ export function mergeRemoteSyncData(
     }
   }
 
+  const finalReminders = reconcileReminderTarget(reminders, programs);
+  if (!sameReminderSettings(reminders, finalReminders)) {
+    reminders = finalReminders;
+    settingsChanged = true;
+  }
+
   const stateChanged = settingsChanged || programsChanged || logsChanged || selectionChanged;
   const candidate: AppState = stateChanged
     ? {
         ...current,
         settings,
+        reminders,
         programs,
         history: finalLogs,
         selectedProgramId,
@@ -418,5 +479,6 @@ export function mergeRemoteSyncData(
     },
     bases,
     deferredProgramKeys: Array.from(deferred).sort(),
+    settingsRemindersSupported: remindersSupported,
   };
 }

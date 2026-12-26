@@ -95,6 +95,19 @@ function createFakeSupabase(options: {
   return { supabase, from, rpc, getSession };
 }
 
+const baseSettingsRow = {
+  user_id: 'user-1',
+  theme: 'dark' as const,
+  sound: true,
+  timezone: null,
+  reminders_enabled: false,
+  reminder_days: [],
+  reminder_time: '18:00',
+  reminder_program_id: null,
+  reminder_session_id: null,
+  deleted_at: null,
+};
+
 const logRow: SyncWorkoutLogInsert = {
   user_id: 'user-1',
   client_key: 's1',
@@ -155,6 +168,13 @@ describe('createSupabaseSyncClient', () => {
         user_id: 'user-1',
         theme: 'light',
         sound: false,
+        timezone: null,
+        reminders_enabled: false,
+        reminder_days: [],
+        reminder_time: '18:00',
+        reminder_program_id: null,
+        reminder_session_id: null,
+        remindersSupported: true,
         revision: 3,
         updated_at: '2026-12-26T10:00:00.000Z',
         deleted_at: null,
@@ -162,7 +182,8 @@ describe('createSupabaseSyncClient', () => {
       error: null,
     });
     expect(builder.mocks.select).toHaveBeenCalledWith(
-      'user_id, theme, sound, revision, updated_at, deleted_at'
+      'user_id, theme, sound, timezone, reminders_enabled, reminder_days, reminder_time, ' +
+        'reminder_program_id, reminder_session_id, revision, updated_at, deleted_at'
     );
     expect(builder.mocks.gt).not.toHaveBeenCalled();
 
@@ -381,18 +402,30 @@ describe('createSupabaseSyncClient', () => {
           user_id: 'user-1',
           theme: 'dark',
           sound: true,
+          timezone: null,
+          reminders_enabled: false,
+          reminder_days: [],
+          reminder_time: '18:00',
+          reminder_program_id: null,
+          reminder_session_id: null,
           deleted_at: null,
         },
         null
       )
     ).resolves.toEqual({
-      data: { updated: true, revision: 1, updated_at: updatedAt },
+      data: { updated: true, revision: 1, updated_at: updatedAt, remindersSupported: true },
       error: null,
     });
     expect(settingsBuilder.mocks.insert).toHaveBeenCalledWith({
       user_id: 'user-1',
       theme: 'dark',
       sound: true,
+      timezone: null,
+      reminders_enabled: false,
+      reminder_days: [],
+      reminder_time: '18:00',
+      reminder_program_id: null,
+      reminder_session_id: null,
       deleted_at: null,
     });
 
@@ -505,22 +538,12 @@ describe('createSupabaseSyncClient', () => {
     });
     const client = createSupabaseSyncClient(supabase);
 
-    await expect(
-      client.pushUserSettings(
-        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
-        2
-      )
-    ).resolves.toEqual({
+    await expect(client.pushUserSettings(baseSettingsRow, 2)).resolves.toEqual({
       data: { updated: false, revision: null, updated_at: null },
       error: null,
     });
     expect(settingsUpdate.mocks.eq).toHaveBeenCalledWith('revision', 2);
-    await expect(
-      client.pushUserSettings(
-        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
-        null
-      )
-    ).resolves.toEqual({
+    await expect(client.pushUserSettings(baseSettingsRow, null)).resolves.toEqual({
       data: { updated: false, revision: null, updated_at: null },
       error: null,
     });
@@ -582,12 +605,7 @@ describe('createSupabaseSyncClient', () => {
       data: null,
       error: { code: '42501' },
     });
-    await expect(
-      client.pushUserSettings(
-        { user_id: 'user-1', theme: 'dark', sound: true, deleted_at: null },
-        null
-      )
-    ).resolves.toMatchObject({
+    await expect(client.pushUserSettings(baseSettingsRow, null)).resolves.toMatchObject({
       data: null,
       error: { status: 0 },
     });
@@ -603,5 +621,138 @@ describe('createSupabaseSyncClient', () => {
     await expect(
       createSupabaseSyncClient(sessionFailure.supabase).auth.getSession()
     ).resolves.toMatchObject({ data: { session: null }, error: { message: 'offline' } });
+  });
+
+  it('lit et écrit les colonnes de rappels user_settings (0008) avec repli ancien serveur', async () => {
+    const updatedAt = '2026-12-26T12:00:00.000Z';
+    const reminderRow = {
+      user_id: 'user-1',
+      theme: 'light',
+      sound: false,
+      timezone: 'Europe/Paris',
+      reminders_enabled: true,
+      reminder_days: [0, 2, 4],
+      reminder_time: '18:30',
+      reminder_program_id: 'prog-1',
+      reminder_session_id: 'session-1',
+      remindersSupported: true,
+      revision: 2,
+      updated_at: updatedAt,
+      deleted_at: null,
+    };
+    const pullBuilder = createFakeBuilder({ data: reminderRow, error: null });
+    const { supabase } = createFakeSupabase({ tables: { user_settings: pullBuilder } });
+    const client = createSupabaseSyncClient(supabase);
+    await expect(client.pullUserSettings('user-1', null)).resolves.toEqual({
+      data: reminderRow,
+      error: null,
+    });
+
+    const fallbackPullBuilder = createFakeBuilder([
+      {
+        data: null,
+        error: { code: '42703', message: 'column "reminders_enabled" does not exist' },
+      },
+      {
+        data: {
+          user_id: 'user-1',
+          theme: 'light',
+          sound: false,
+          timezone: 'Europe/Paris',
+          revision: 4,
+          updated_at: updatedAt,
+          deleted_at: null,
+        },
+        error: null,
+      },
+    ]);
+    const fallbackPull = createSupabaseSyncClient(
+      createFakeSupabase({ tables: { user_settings: fallbackPullBuilder } }).supabase
+    );
+    await expect(fallbackPull.pullUserSettings('user-1', null)).resolves.toEqual({
+      data: {
+        user_id: 'user-1',
+        theme: 'light',
+        sound: false,
+        timezone: 'Europe/Paris',
+        reminders_enabled: false,
+        reminder_days: [],
+        reminder_time: '18:00',
+        reminder_program_id: null,
+        reminder_session_id: null,
+        remindersSupported: false,
+        revision: 4,
+        updated_at: updatedAt,
+        deleted_at: null,
+      },
+      error: null,
+    });
+    expect(fallbackPullBuilder.mocks.select).toHaveBeenNthCalledWith(
+      1,
+      'user_id, theme, sound, timezone, reminders_enabled, reminder_days, reminder_time, ' +
+        'reminder_program_id, reminder_session_id, revision, updated_at, deleted_at'
+    );
+    expect(fallbackPullBuilder.mocks.select).toHaveBeenNthCalledWith(
+      2,
+      'user_id, theme, sound, timezone, revision, updated_at, deleted_at'
+    );
+
+    const reminderSettingsRow = {
+      ...baseSettingsRow,
+      reminders_enabled: true,
+      reminder_days: [0, 2],
+      reminder_time: '07:15',
+      timezone: 'Europe/Paris',
+      reminder_program_id: 'prog-1',
+      reminder_session_id: 'session-1',
+    };
+    const updateBuilder = createFakeBuilder({
+      data: { user_id: 'user-1', revision: 3, updated_at: updatedAt },
+      error: null,
+    });
+    const updateClient = createSupabaseSyncClient(
+      createFakeSupabase({ tables: { user_settings: updateBuilder } }).supabase
+    );
+    await expect(updateClient.pushUserSettings(reminderSettingsRow, 2)).resolves.toEqual({
+      data: { updated: true, revision: 3, updated_at: updatedAt, remindersSupported: true },
+      error: null,
+    });
+    expect(updateBuilder.mocks.update).toHaveBeenCalledWith({
+      theme: 'dark',
+      sound: true,
+      timezone: 'Europe/Paris',
+      reminders_enabled: true,
+      reminder_days: [0, 2],
+      reminder_time: '07:15',
+      reminder_program_id: 'prog-1',
+      reminder_session_id: 'session-1',
+      deleted_at: null,
+    });
+
+    const insertFallbackBuilder = createFakeBuilder([
+      {
+        data: null,
+        error: {
+          code: 'PGRST204',
+          message:
+            "Could not find the 'reminders_enabled' column of 'user_settings' in the schema cache",
+        },
+      },
+      { data: { user_id: 'user-1', revision: 1, updated_at: updatedAt }, error: null },
+    ]);
+    const insertFallback = createSupabaseSyncClient(
+      createFakeSupabase({ tables: { user_settings: insertFallbackBuilder } }).supabase
+    );
+    await expect(insertFallback.pushUserSettings(reminderSettingsRow, null)).resolves.toEqual({
+      data: { updated: true, revision: 1, updated_at: updatedAt, remindersSupported: false },
+      error: null,
+    });
+    expect(insertFallbackBuilder.mocks.insert).toHaveBeenNthCalledWith(1, reminderSettingsRow);
+    expect(insertFallbackBuilder.mocks.insert).toHaveBeenNthCalledWith(2, {
+      user_id: 'user-1',
+      theme: 'dark',
+      sound: true,
+      timezone: 'Europe/Paris',
+    });
   });
 });

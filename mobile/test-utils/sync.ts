@@ -31,9 +31,24 @@ export interface FakeSettingsRecord {
   user_id: string;
   theme: ThemePreference;
   sound: boolean;
+  timezone: string | null;
+  reminders_enabled: boolean;
+  reminder_days: number[];
+  reminder_time: string;
+  reminder_program_id: string | null;
+  reminder_session_id: string | null;
   updated_at: string;
   deleted_at: string | null;
   revision: number;
+}
+
+export interface FakeReminderSettingsInput {
+  enabled?: boolean;
+  days?: number[];
+  time?: string;
+  timezone?: string | null;
+  programId?: string | null;
+  sessionId?: string | null;
 }
 
 export interface FakeProgramRecord {
@@ -149,6 +164,8 @@ export interface FakeSyncServerState {
 export interface CreateFakeSyncServerOptions {
   userId?: string | null;
   initialClockMs?: number;
+  /** false = simule un serveur avant migration 0008 (pas de colonnes rappels). */
+  remindersSupported?: boolean;
 }
 
 const NETWORK_ERROR: CloudErrorLike = { status: 0, message: 'Network request failed' };
@@ -176,6 +193,7 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
   let offline = false;
   let clockMs = options.initialClockMs ?? 1_700_000_000_000;
   let sequence = 0;
+  let remindersSupported = options.remindersSupported !== false;
   const state: FakeSyncServerState = {
     settings: [],
     programs: [],
@@ -229,9 +247,16 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
           user_id: row.user_id,
           theme: row.theme,
           sound: row.sound,
+          timezone: row.timezone,
+          reminders_enabled: row.reminders_enabled,
+          reminder_days: row.reminder_days,
+          reminder_time: row.reminder_time,
+          reminder_program_id: row.reminder_program_id,
+          reminder_session_id: row.reminder_session_id,
           revision: row.revision,
           updated_at: row.updated_at,
           deleted_at: row.deleted_at,
+          remindersSupported,
         },
         error: null,
       };
@@ -334,32 +359,60 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
       if (existing) {
         const unconditional = expectedRevision === undefined;
         if (!unconditional && expectedRevision !== existing.revision) {
-          return { data: { updated: false, revision: null, updated_at: null }, error: null };
+          return {
+            data: { updated: false, revision: null, updated_at: null, remindersSupported },
+            error: null,
+          };
         }
         const timestamp = nextTimestamp();
         existing.theme = row.theme;
         existing.sound = row.sound;
+        existing.timezone = row.timezone;
+        if (remindersSupported) {
+          existing.reminders_enabled = row.reminders_enabled;
+          existing.reminder_days = [...row.reminder_days];
+          existing.reminder_time = row.reminder_time;
+          existing.reminder_program_id = row.reminder_program_id;
+          existing.reminder_session_id = row.reminder_session_id;
+        }
         existing.deleted_at = null;
         existing.updated_at = timestamp;
         existing.revision += 1;
         return {
-          data: { updated: true, revision: existing.revision, updated_at: existing.updated_at },
+          data: {
+            updated: true,
+            revision: existing.revision,
+            updated_at: existing.updated_at,
+            remindersSupported,
+          },
           error: null,
         };
       }
       if (expectedRevision !== undefined && expectedRevision !== null) {
-        return { data: { updated: false, revision: null, updated_at: null }, error: null };
+        return {
+          data: { updated: false, revision: null, updated_at: null, remindersSupported },
+          error: null,
+        };
       }
       const timestamp = nextTimestamp();
       state.settings.push({
         user_id: row.user_id,
         theme: row.theme,
         sound: row.sound,
+        timezone: row.timezone,
+        reminders_enabled: remindersSupported ? row.reminders_enabled : false,
+        reminder_days: remindersSupported ? [...row.reminder_days] : [],
+        reminder_time: remindersSupported ? row.reminder_time : '18:00',
+        reminder_program_id: remindersSupported ? row.reminder_program_id : null,
+        reminder_session_id: remindersSupported ? row.reminder_session_id : null,
         updated_at: timestamp,
         deleted_at: null,
         revision: 1,
       });
-      return { data: { updated: true, revision: 1, updated_at: timestamp }, error: null };
+      return {
+        data: { updated: true, revision: 1, updated_at: timestamp, remindersSupported },
+        error: null,
+      };
     }
   );
 
@@ -1046,13 +1099,31 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
 
   const seedSettings = (
     ownerId: string,
-    settings: { theme: ThemePreference; sound: boolean }
+    settings: { theme: ThemePreference; sound: boolean } & FakeReminderSettingsInput
   ): void => {
     const timestamp = nextTimestamp();
+    const reminderFields = remindersSupported
+      ? {
+          timezone: settings.timezone ?? null,
+          reminders_enabled: settings.enabled ?? false,
+          reminder_days: settings.days ? [...settings.days] : [],
+          reminder_time: settings.time ?? '18:00',
+          reminder_program_id: settings.programId ?? null,
+          reminder_session_id: settings.sessionId ?? null,
+        }
+      : {
+          timezone: settings.timezone ?? null,
+          reminders_enabled: false,
+          reminder_days: [],
+          reminder_time: '18:00',
+          reminder_program_id: null,
+          reminder_session_id: null,
+        };
     const existing = state.settings.find((item) => item.user_id === ownerId);
     if (existing) {
       existing.theme = settings.theme;
       existing.sound = settings.sound;
+      Object.assign(existing, reminderFields);
       existing.deleted_at = null;
       existing.updated_at = timestamp;
       existing.revision += 1;
@@ -1062,6 +1133,7 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
       user_id: ownerId,
       theme: settings.theme,
       sound: settings.sound,
+      ...reminderFields,
       updated_at: timestamp,
       deleted_at: null,
       revision: 1,
@@ -1179,6 +1251,9 @@ export function createFakeSyncServer(options: CreateFakeSyncServerOptions = {}) 
     },
     setOffline: (next: boolean) => {
       offline = next;
+    },
+    setRemindersSupported: (next: boolean) => {
+      remindersSupported = next;
     },
     isOffline: () => offline,
     advanceClock: (ms: number) => {

@@ -13,17 +13,20 @@ import {
   moveSession as moveSessionOperation,
   moveSessionExercise as moveSessionExerciseOperation,
   reconcileProgramSelection,
+  reconcileReminderTarget,
   removeSessionExercise as removeSessionExerciseOperation,
   renameProgram as renameProgramOperation,
   renameSession as renameSessionOperation,
   replaceSessionExercise as replaceSessionExerciseOperation,
   saveSession as saveSessionOperation,
   updateSessionExercise as updateSessionExerciseOperation,
+  validateReminderSettings,
 } from '@/domain';
 import type {
   AppState,
   ProgramMoveDirection,
   ProgramOperationResult,
+  ReminderSettings,
   SessionExercisePatch,
   SessionId,
   SessionSaveInput,
@@ -147,11 +150,13 @@ function applyProgramOperation(result: ProgramOperationResult): ProgramOperation
       current.selectedProgramId,
       current.selectedProgramSessionId
     );
+    const reminders = reconcileReminderTarget(current.reminders, result.programs);
     return {
       ...current,
       programs: result.programs,
       selectedProgramId: selection.selectedProgramId,
       selectedProgramSessionId: selection.selectedProgramSessionId,
+      reminders,
     };
   });
   return result;
@@ -367,6 +372,40 @@ export function setSoundEnabled(sound: boolean): void {
       ? current
       : { ...current, settings: { ...current.settings, sound } }
   );
+}
+
+export type ReminderUpdateResult =
+  { ok: true; reminders: ReminderSettings } | { ok: false; error: string };
+
+/**
+ * Met à jour les réglages de rappels avec validation (heure HH:MM, au moins
+ * un jour si activé, fuseau IANA, cible existante). Les erreurs sont renvoyées
+ * à l'UI sans modifier l'état.
+ */
+export function updateReminderSettings(patch: Partial<ReminderSettings>): ReminderUpdateResult {
+  const current = stateStore.getState();
+  const candidate: ReminderSettings = { ...current.reminders, ...patch };
+  if (
+    patch.programId !== undefined &&
+    patch.sessionId === undefined &&
+    patch.programId !== current.reminders.programId
+  ) {
+    candidate.sessionId = null;
+  }
+  const validated = validateReminderSettings(candidate, current.programs);
+  if (!validated.ok) return validated;
+  const next = validated.reminders;
+  const unchanged =
+    next.enabled === current.reminders.enabled &&
+    next.time === current.reminders.time &&
+    next.timezone === current.reminders.timezone &&
+    next.programId === current.reminders.programId &&
+    next.sessionId === current.reminders.sessionId &&
+    next.days.length === current.reminders.days.length &&
+    next.days.every((day, index) => day === current.reminders.days[index]);
+  if (unchanged) return { ok: true, reminders: current.reminders };
+  stateStore.setState((latest) => ({ ...latest, reminders: next }));
+  return { ok: true, reminders: next };
 }
 
 /**

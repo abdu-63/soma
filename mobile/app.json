@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "fr.soma.app",
+      "permissions": ["android.permission.POST_NOTIFICATIONS"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#1B1B19"
@@ -26,6 +27,14 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#FF8259",
+          "defaultChannel": "soma-reminders",
+          "enableRemoteNotifications": false
+        }
+      ],
       [
         "expo-splash-screen",
         {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { MAX_HISTORY, MAX_HOLD_MS, timedTargetSec } from './helpers';
 import { PROGRAM } from './program';
+import { defaultReminderSettings, isValidTimeZone, REMINDER_TIME_PATTERN } from './reminders';
 import {
   EQUIPMENT_TYPES,
   EXERCISE_LEVELS,
@@ -28,6 +29,7 @@ import type {
   HoldState,
   Program,
   ProgramSession,
+  ReminderSettings,
   RestState,
   Settings,
   WorkoutLog,
@@ -256,6 +258,55 @@ export const settingsSchema: z.ZodType<Settings> = z.object({
   sound: z.boolean(),
 });
 
+export const reminderSettingsSchema: z.ZodType<ReminderSettings> = z
+  .object({
+    enabled: z.boolean(),
+    days: z.array(z.number().int().min(0).max(6)).max(7),
+    time: z.string().regex(REMINDER_TIME_PATTERN),
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .refine(isValidTimeZone, { message: 'Fuseau horaire IANA invalide' })
+      .nullable(),
+    programId: z.string().trim().min(1).max(64).nullable(),
+    sessionId: z.string().trim().min(1).max(64).nullable(),
+  })
+  .superRefine((reminders, ctx) => {
+    if (new Set(reminders.days).size !== reminders.days.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Jours de rappel dupliqués',
+        path: ['days'],
+      });
+    }
+    for (let index = 1; index < reminders.days.length; index += 1) {
+      if (reminders.days[index] <= reminders.days[index - 1]) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Jours de rappel non triés',
+          path: ['days'],
+        });
+        break;
+      }
+    }
+    if (reminders.enabled && reminders.days.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Au moins un jour est requis pour activer les rappels',
+        path: ['days'],
+      });
+    }
+    if (reminders.programId === null && reminders.sessionId !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Une séance de rappel exige un programme',
+        path: ['sessionId'],
+      });
+    }
+  });
+
 export const appStateSchema: z.ZodType<AppState> = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -266,6 +317,7 @@ export const appStateSchema: z.ZodType<AppState> = z
     programs: z.array(customProgramSchema).max(MAX_USER_PROGRAMS).default([]),
     selectedProgramId: programItemIdSchema.default(PRESET_PROGRAM_ID),
     selectedProgramSessionId: programItemIdSchema.nullable().default(null),
+    reminders: reminderSettingsSchema.default(defaultReminderSettings()),
   })
   .superRefine((state, ctx) => {
     const programIds = new Set<string>();
@@ -307,6 +359,42 @@ export const appStateSchema: z.ZodType<AppState> = z
           message: 'Séance sélectionnée introuvable dans le programme',
           path: ['selectedProgramSessionId'],
         });
+      }
+    }
+
+    if (state.reminders.programId !== null) {
+      if (state.reminders.programId === PRESET_PROGRAM_ID) {
+        if (
+          state.reminders.sessionId !== null &&
+          state.reminders.sessionId !== 'A' &&
+          state.reminders.sessionId !== 'B'
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Séance de rappel prédéfinie inconnue',
+            path: ['reminders', 'sessionId'],
+          });
+        }
+      } else {
+        const reminderProgram = state.programs.find(
+          (program) => program.id === state.reminders.programId
+        );
+        if (!reminderProgram) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Programme de rappel introuvable',
+            path: ['reminders', 'programId'],
+          });
+        } else if (
+          state.reminders.sessionId !== null &&
+          !reminderProgram.sessions.some((session) => session.id === state.reminders.sessionId)
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Séance de rappel introuvable dans le programme',
+            path: ['reminders', 'sessionId'],
+          });
+        }
       }
     }
 

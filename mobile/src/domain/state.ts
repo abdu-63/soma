@@ -10,6 +10,11 @@ import {
 import { PROGRAM } from './program';
 import { reconcileProgramSelection } from './programs';
 import {
+  defaultReminderSettings,
+  normalizeReminderSettings,
+  reconcileReminderTarget,
+} from './reminders';
+import {
   appStateSchema,
   customProgramSchema,
   exerciseSchema,
@@ -31,6 +36,7 @@ import type {
   CustomProgram,
   Exercise,
   HoldState,
+  ReminderSettings,
   RestState,
   SessionId,
   Settings,
@@ -80,6 +86,7 @@ export function defaultAppState(): AppState {
     programs: [],
     selectedProgramId: PRESET_PROGRAM_ID,
     selectedProgramSessionId: null,
+    reminders: defaultReminderSettings(),
   };
 }
 
@@ -419,7 +426,8 @@ function finalizeState(
   now: number,
   programs: CustomProgram[],
   selectedProgramId: string,
-  selectedProgramSessionId: string | null
+  selectedProgramSessionId: string | null,
+  reminders: ReminderSettings = defaultReminderSettings()
 ): AppState {
   let active =
     activeInput && hasActiveTarget(activeInput, programs)
@@ -468,6 +476,7 @@ function finalizeState(
     if (!isPresetSessionId(selected)) selected = nextSuggestedFromHistory(history);
     selection = reconcileProgramSelection(programs, selectedProgramId, selectedProgramSessionId);
   }
+  const normalizedReminders = normalizeReminderSettings(reminders, programs);
   const base = {
     schemaVersion: SCHEMA_VERSION,
     selectedSession: selected,
@@ -476,6 +485,7 @@ function finalizeState(
     programs,
     selectedProgramId: selection.selectedProgramId,
     selectedProgramSessionId: selection.selectedProgramSessionId,
+    reminders: normalizedReminders,
   };
   const candidate: AppState = { ...base, active };
   if (appStateSchema.safeParse(candidate).success) return candidate;
@@ -490,6 +500,7 @@ function finalizeState(
     programs: [],
     selectedProgramId: PRESET_PROGRAM_ID,
     selectedProgramSessionId: null,
+    reminders: defaultReminderSettings(),
   };
 }
 
@@ -514,6 +525,7 @@ function parseCurrentState(raw: Record<string, unknown>, now: number): AppState 
     raw.selectedProgramSessionId,
     programs
   );
+  const reminders = normalizeReminderSettings(raw.reminders, programs);
   return finalizeState(
     selectedSession,
     active,
@@ -522,7 +534,8 @@ function parseCurrentState(raw: Record<string, unknown>, now: number): AppState 
     now,
     programs,
     selection.selectedProgramId,
-    selection.selectedProgramSessionId
+    selection.selectedProgramSessionId,
+    reminders
   );
 }
 
@@ -612,6 +625,7 @@ export function mergeImportedPrograms(
       }
     }
   }
-  const candidate: AppState = { ...imported, programs, ...selection };
+  const reconciled = reconcileReminderTarget(imported.reminders, programs);
+  const candidate: AppState = { ...imported, programs, ...selection, reminders: reconciled };
   return appStateSchema.safeParse(candidate).success ? candidate : imported;
 }

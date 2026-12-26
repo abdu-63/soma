@@ -1,6 +1,11 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 import { supabase } from '@/auth/supabase';
+import {
+  defaultReminderSettings,
+  isValidReminderTime,
+  normalizeReminderDays,
+} from '@/domain/reminders';
 import type { ThemePreference } from '@/domain';
 
 import {
@@ -51,7 +56,19 @@ function parseTheme(value: unknown): ThemePreference | null {
   return value === 'auto' || value === 'light' || value === 'dark' ? value : null;
 }
 
-function parseUserSettings(row: unknown): CloudUserSettingsRow | null {
+function parseNullableId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= 64 ? trimmed : null;
+}
+
+function parseTimezone(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= 64 ? trimmed : null;
+}
+
+function parseUserSettings(row: unknown, remindersSupported = true): CloudUserSettingsRow | null {
   if (!isRecord(row)) return null;
   const userId = asString(row.user_id);
   const theme = parseTheme(row.theme);
@@ -62,15 +79,46 @@ function parseUserSettings(row: unknown): CloudUserSettingsRow | null {
     return null;
   }
   if (deletedAt === undefined) return null;
+  const fallback = defaultReminderSettings();
   return {
     user_id: userId,
     theme,
     sound: row.sound,
+    timezone: parseTimezone(row.timezone),
+    reminders_enabled: remindersSupported && row.reminders_enabled === true,
+    reminder_days: remindersSupported ? normalizeReminderDays(row.reminder_days) : [],
+    reminder_time:
+      remindersSupported &&
+      typeof row.reminder_time === 'string' &&
+      isValidReminderTime(row.reminder_time)
+        ? row.reminder_time
+        : fallback.time,
+    reminder_program_id: remindersSupported ? parseNullableId(row.reminder_program_id) : null,
+    reminder_session_id: remindersSupported ? parseNullableId(row.reminder_session_id) : null,
+    remindersSupported,
     revision,
     updated_at: updatedAt,
     deleted_at: deletedAt,
   };
 }
+
+function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'pgrst204' ||
+    /column .* does not exist/.test(message) ||
+    /could not find the '.*' column/.test(message)
+  );
+}
+
+const USER_SETTINGS_SELECT =
+  'user_id, theme, sound, timezone, reminders_enabled, reminder_days, reminder_time, ' +
+  'reminder_program_id, reminder_session_id, revision, updated_at, deleted_at';
+const LEGACY_USER_SETTINGS_SELECT =
+  'user_id, theme, sound, timezone, revision, updated_at, deleted_at';
 
 function parseExercise(row: unknown): CloudProgramExerciseRow | null {
   if (!isRecord(row)) return null;
@@ -236,15 +284,17 @@ function parseEntityRef(row: unknown): CloudEntityRef | null {
 
 const NOT_UPDATED: SyncMutationResult = { updated: false, revision: null, updated_at: null };
 
-function parseMutationResult(data: unknown): SyncMutationResult {
+function parseMutationResult(data: unknown, remindersSupported?: boolean): SyncMutationResult {
   if (!isRecord(data)) return NOT_UPDATED;
   const id = asString(data.id) ?? asString(data.user_id);
   if (!id) return NOT_UPDATED;
-  return {
+  const result: SyncMutationResult = {
     updated: true,
     revision: asInteger(data.revision),
     updated_at: asString(data.updated_at),
   };
+  if (remindersSupported !== undefined) result.remindersSupported = remindersSupported;
+  return result;
 }
 
 /** Adapte le client Supabase authentifié au contrat de synchronisation P1.4a/P1.4b. */
@@ -269,7 +319,8 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
    * `updated: false` (conflit de révision à arbitrer), pas par une erreur.
    */
   const runMutation = async (
-    operation: () => PromiseLike<{ data: unknown; error: unknown }>
+    operation: () => PromiseLike<{ data: unknown; error: unknown }>,
+    remindersSupported?: boolean
   ): Promise<CloudResult<SyncMutationResult>> => {
     try {
       const { data, error } = await operation();
@@ -278,7 +329,7 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
         if (normalized.code === '23505') return { data: NOT_UPDATED, error: null };
         return { data: null, error: normalized };
       }
-      return { data: parseMutationResult(data), error: null };
+      return { data: parseMutationResult(data, remindersSupported), error: null };
     } catch (error) {
       return { data: null, error: normalizeCloudError(error) ?? { message: 'Erreur réseau' } };
     }
@@ -352,14 +403,21 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
     },
 
     pullUserSettings(userId, since) {
-      return run(() => {
-        let query = supabaseClient
-          .from('user_settings')
-          .select('user_id, theme, sound, revision, updated_at, deleted_at')
-          .eq('user_id', userId);
-        if (since) query = query.gt('updated_at', since);
-        return query.maybeSingle();
-      }, parseUserSettings);
+      const load = (columns: string, remindersSupported: boolean) =>
+        run(
+          () => {
+            let query = supabaseClient.from('user_settings').select(columns).eq('user_id', userId);
+            if (since) query = query.gt('updated_at', since);
+            return query.maybeSingle();
+          },
+          (data) => parseUserSettings(data, remindersSupported)
+        );
+      return load(USER_SETTINGS_SELECT, true).then(async (result) => {
+        if (result.error && isMissingColumnError(result.error)) {
+          return load(LEGACY_USER_SETTINGS_SELECT, false);
+        }
+        return result;
+      });
     },
 
     pullPrograms(userId, since) {
@@ -393,24 +451,77 @@ export function createSupabaseSyncClient(supabaseClient: SupabaseClient): SyncCl
     },
 
     pushUserSettings(row, expectedRevision) {
+      const mutationSelect = 'user_id, revision, updated_at';
       if (expectedRevision === null) {
-        return runMutation(() =>
-          supabaseClient
-            .from('user_settings')
-            .insert(row)
-            .select('user_id, revision, updated_at')
-            .single()
-        );
+        const insertFull = () =>
+          runMutation(
+            () => supabaseClient.from('user_settings').insert(row).select(mutationSelect).single(),
+            true
+          );
+        return insertFull().then(async (result) => {
+          if (result.error && isMissingColumnError(result.error)) {
+            // Serveur sans migration 0008 : conserve thème/son/fuseau seulement.
+            return runMutation(
+              () =>
+                supabaseClient
+                  .from('user_settings')
+                  .insert({
+                    user_id: row.user_id,
+                    theme: row.theme,
+                    sound: row.sound,
+                    timezone: row.timezone,
+                  })
+                  .select(mutationSelect)
+                  .single(),
+              false
+            );
+          }
+          return result;
+        });
       }
-      return runMutation(() =>
-        supabaseClient
-          .from('user_settings')
-          .update({ theme: row.theme, sound: row.sound, deleted_at: null })
-          .eq('user_id', row.user_id)
-          .eq('revision', expectedRevision)
-          .select('user_id, revision, updated_at')
-          .maybeSingle()
-      );
+      const updateFull = () =>
+        runMutation(
+          () =>
+            supabaseClient
+              .from('user_settings')
+              .update({
+                theme: row.theme,
+                sound: row.sound,
+                timezone: row.timezone,
+                reminders_enabled: row.reminders_enabled,
+                reminder_days: row.reminder_days,
+                reminder_time: row.reminder_time,
+                reminder_program_id: row.reminder_program_id,
+                reminder_session_id: row.reminder_session_id,
+                deleted_at: null,
+              })
+              .eq('user_id', row.user_id)
+              .eq('revision', expectedRevision)
+              .select(mutationSelect)
+              .maybeSingle(),
+          true
+        );
+      return updateFull().then(async (result) => {
+        if (result.error && isMissingColumnError(result.error)) {
+          return runMutation(
+            () =>
+              supabaseClient
+                .from('user_settings')
+                .update({
+                  theme: row.theme,
+                  sound: row.sound,
+                  timezone: row.timezone,
+                  deleted_at: null,
+                })
+                .eq('user_id', row.user_id)
+                .eq('revision', expectedRevision)
+                .select(mutationSelect)
+                .maybeSingle(),
+            false
+          );
+        }
+        return result;
+      });
     },
 
     findProgramByClientKey(userId, clientKey) {

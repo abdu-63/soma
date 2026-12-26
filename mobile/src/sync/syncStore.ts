@@ -267,6 +267,10 @@ function parseUserState(key: string, value: unknown): SyncUserState | null {
     if (!isNonEmptyString(entry)) return null;
     if (!deferredProgramKeys.includes(entry)) deferredProgramKeys.push(entry);
   }
+  const rawRemindersSupported = value.settingsRemindersSupported;
+  if (rawRemindersSupported !== undefined && typeof rawRemindersSupported !== 'boolean')
+    return null;
+  const settingsRemindersSupported = rawRemindersSupported !== false;
   if (
     operationCounter === null ||
     baselineEpoch === null ||
@@ -284,6 +288,7 @@ function parseUserState(key: string, value: unknown): SyncUserState | null {
     baselineEpoch,
     lastPulledAt: lastPulledAt || null,
     snapshot,
+    settingsRemindersSupported,
     bases,
     outbox,
     operationCounter,

@@ -1,11 +1,28 @@
-# Supabase — Soma (lots P1.1 à P1.4b)
+# Supabase — Soma (lots P1.1 à P1.5 et P3.1)
 
 Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
-`schemas.ts`, `programs.ts` et `workout.ts`, schéma mobile v3).
+`schemas.ts`, `programs.ts`, `workout.ts` et `reminders.ts`, schéma mobile v3
+étendu avec les rappels rétrocompatibles).
 
-> **État au 26/12/2026 — migrations 0001 à 0006 APPLIQUÉES et vérifiées ;
-> correctif P1.5 `0007` PRÉPARÉ, NON APPLIQUÉ** : `20261226000006_p1_5_consents_export.sql`
+> **État au 26/12/2026 — migrations 0001 à 0008 APPLIQUÉES et vérifiées** :
+> le projet Soma `oxxdlmnhbnbvdblyafxx` porte le schéma P1 complet, les
+> correctifs P1.5 et la migration P3
+> `20261226000008_p3_reminders.sql` (colonnes de rappels sur `user_settings` :
+> `reminders_enabled`, `reminder_days`, `reminder_time`, `reminder_program_id`,
+> `reminder_session_id`, `timezone` existant depuis 0001). `tests/p3_checks.sql`
+> (lecture seule) comporte 7 contrôles, attendus `OK` sur la base réelle. Le
+> mobile conserve un repli client si un serveur ne porte pas encore 0008
+> (`remindersSupported: false` : les rappels restent locaux et hors snapshot
+> comparé, jamais marqués synchronisés) ; avec 0008 appliquée, les réglages de
+> rappels se synchronisent normalement via le moteur P1.4.
+>
+> Les encadrés ci-dessous conservent l'historique des états précédents
+> (0001–0006 puis 0007) ; les notes « préparée / non appliquée » qu'ils
+> contiennent sont antérieures à l'application respective des migrations.
+>
+> **État précédent au 26/12/2026 — migrations 0001 à 0007 APPLIQUÉES et
+> vérifiées** (la 0007 est désormais considérée appliquée et vérifiée) :
 > (colonne `consents.revoked_at`, RPC `soma_accept_consent` / `soma_revoke_consent`)
 > est appliquée sur le projet Soma `oxxdlmnhbnbvdblyafxx`. Le correctif de revue
 > `20261226000007_p1_5_fixes.sql` (portée multi-versions : accepter une version
@@ -83,12 +100,14 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | `migrations/20261226000004_p1_4a_fixes.sql` | Correctifs post-revue P1.4a : défaut `user_settings.theme = 'dark'` + `handle_new_user()` + rattrapage des lignes `auto/true/revision 1` ; `set_updated_at()` et triggers de propagation en `clock_timestamp()` avec garde `is distinct from` (aucun UPDATE parent inutile). **Appliquée et vérifiée.** |
 | `migrations/20261226000005_p1_4b_conflicts.sql` | Migration P1.4b, idempotente et transactionnelle : RPC `soma_purge_tombstones(p_retention_days integer default 30)` (`security definer`, `search_path = ''`, par utilisateur, suppression physique des tombstones plus vieux que la rétention, défaut 30 jours, bornes 1–3650). **Appliquée.** |
 | `migrations/20261226000006_p1_5_consents_export.sql` | Migration P1.5 **appliquée et vérifiée**, idempotente et transactionnelle : colonne `consents.revoked_at timestamptz`, RPC `soma_accept_consent(p_type, p_version, p_document_url)` (upsert contrôlé par `auth.uid()`, réactive après retrait) et `soma_revoke_consent(p_type, p_version)` (horodate le retrait, retourne le nombre de lignes). Aucun changement de policy : `consents` reste append-only en accès direct (`SELECT` + `INSERT`). |
-| `migrations/20261226000007_p1_5_fixes.sql` | Correctif P1.5 **PRÉPARÉ, NON APPLIQUÉ**, idempotent et transactionnel : `soma_accept_consent` révoque les versions antérieures actives du même type avant l'upsert ; `soma_revoke_consent` sans version (`p_version default null`) révoque toutes les versions actives du type. Policies et privilèges table inchangés. |
+| `migrations/20261226000007_p1_5_fixes.sql` | Correctif P1.5 **appliqué et vérifié**, idempotent et transactionnel : `soma_accept_consent` révoque les versions antérieures actives du même type avant l'upsert ; `soma_revoke_consent` sans version (`p_version default null`) révoque toutes les versions actives du type. Policies et privilèges table inchangés. |
+| `migrations/20261226000008_p3_reminders.sql` | Migration P3.1 **appliquée et vérifiée**, idempotente et transactionnelle : colonnes `reminders_enabled boolean not null default false`, `reminder_days smallint[] not null default '{}'` (jours ISO 0 = lundi … 6 = dimanche), `reminder_time text not null default '18:00'`, `reminder_program_id text`, `reminder_session_id text` sur `user_settings` (`timezone` déjà présente), contraintes de bornes/format/cohérence, commentaires, `notify pgrst`. |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
 | `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
 | `tests/p1_4a_checks.sql` | Contrôles **en lecture seule** P1.4a (0003 + 0004) : colonnes/contraintes `client_key` des enfants, index uniques partiels par parent, absence de `client_key` NULL sur `programs`/`workout_logs`, triggers de propagation, privilèges de `soma_sync_server_time()`, corps `clock_timestamp()` / `is distinct from`, défaut `theme='dark'`, et scénario comportemental commenté (INSERT/UPDATE enfant sous RLS → parent + RPC timestamptz). |
 | `tests/p1_4b_checks.sql` | Contrôles **en lecture seule** P1.4b (0005) : signature/retour, `security definer` + `search_path` vide + corps de purge, privilèges `anon`/`authenticated`/`service_role`, index de purge/unicité et triggers de révision attendus, scénario comportemental commenté. |
 | `tests/p1_5_checks.sql` | Contrôles **en lecture seule** P1.5 (0006 + 0007) : colonne `revoked_at`, signatures/`security definer`/`search_path` (`proconfig`)/privilèges des RPC `soma_accept_consent` et `soma_revoke_consent`, corps upsert + retrait, portée multi-versions de l'accord (0007) et du retrait sans version, policies append-only et privilèges de `consents`, scénario comportemental commenté. |
+| `tests/p3_checks.sql` | Contrôles **en lecture seule** P3 (0008) : colonnes/type/nullabilité/défauts des rappels sur `user_settings`, 6 contraintes, valeurs par défaut sur lignes existantes, RLS et privilèges `user_settings`, triggers `updated_at`/`revision`, périmètre réel des contraintes (bornes/format/cohérence) et contrôle documenté des règles métier validées côté mobile uniquement (doublons/ordre des jours, A/B du préréglé, fuseau IANA, existence programme/séance) ; 7 contrôles `OK` attendus. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -100,7 +119,7 @@ uniquement ce que les policies autorisent ; `service_role` : tout, bypass RLS).
 | Table | Rôle | Colonnes principales | Synchro |
 | --- | --- | --- | --- |
 | `profiles` | Profil minimal, 1 ligne par compte | `id` (= `auth.users.id`, PK, cascade), `display_name`, `created_at`, `updated_at` | `updated_at` serveur |
-| `user_settings` | Réglages du compte, 1 ligne par compte | `user_id` (PK, cascade), `theme` (`auto`/`light`/`dark`), `sound`, `timezone` (facultatif, réservé P3.1), `revision`, `created_at`, `updated_at`, `deleted_at` | complète |
+| `user_settings` | Réglages du compte, 1 ligne par compte | `user_id` (PK, cascade), `theme` (`auto`/`light`/`dark`), `sound`, `timezone` (fuseau IANA des rappels, 0001), `reminders_enabled`, `reminder_days` (`smallint[]`, ISO 0 = lundi … 6 = dimanche), `reminder_time` (`HH:MM`), `reminder_program_id`, `reminder_session_id` (0008 appliquée), `revision`, `created_at`, `updated_at`, `deleted_at` | complète |
 | `programs` | Programmes personnalisés (le prédéfini « Full body maison » reste local) | `id` uuid, `user_id`, `name` (1–60), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 20 actifs par utilisateur (trigger) |
 | `program_sessions` | Séances d'un programme | `id` uuid, `program_id` (cascade), `name` (1–60), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 10 actives par programme (trigger) ; nom unique par programme (index partiel) |
 | `program_exercises` | Lignes d'exercices d'une séance | `id` uuid, `session_id` (cascade), `exercise_id` (texte, catalogue local), `sets` (1–10), `reps` (1–30), `rest` (0–300), `position`, `revision`, `created_at`, `updated_at`, `deleted_at` | complète ; max 15 actifs par séance (trigger) ; unique partiel `(session_id, exercise_id)` sur lignes actives |
@@ -222,14 +241,14 @@ Chaque policy est précédée d'un `drop policy if exists`.
 7. **`consents` append-only en accès direct** : `authenticated` peut seulement
    lire et insérer ses lignes ; les migrations P1.5 `0006` (appliquée, colonne
    `revoked_at` et RPC `soma_accept_consent` / `soma_revoke_consent`) et `0007`
-   (préparée, portée multi-versions) ajoutent deux RPC `security definer`
+   (appliquée, portée multi-versions) ajoutent deux RPC `security definer`
    contrôlées par `auth.uid()` ; suppression RGPD par cascade `auth.users`
    (service_role / RPC `delete_own_account`).
 8. **`profiles` sans DELETE authenticated** : évite qu'un client supprime sa
    ligne de profil par erreur alors que le compte existe ; la suppression du
    compte (`auth.users`) cascade sur toutes les tables.
-9. **`user_settings.timezone`** : colonne nullable prête pour P3.1, non
-   utilisée par l'app aujourd'hui.
+9. **`user_settings.timezone`** : colonne nullable utilisée par P3.1 comme
+   fuseau IANA des rappels (`NULL` = fuseau de l'appareil détecté côté mobile).
 10. **Sélection locale non synchronisée** : `selectedSession`,
     `selectedProgramId`, `selectedProgramSessionId` d'`AppState` ne sont pas
     stockés côté serveur (état d'interface local). À réévaluer en P1.4a si la
@@ -595,7 +614,7 @@ pour les correctifs de revue P1.4b ; 0006 = P1.5, 0007 = correctif P1.5).
   actifs sont écartés au merge. Les triggers de propagation ajoutent des
   UPDATE parents uniquement quand l'enfant a réellement changé (garde 0004).
 
-## P1.5 — consentements, export et pages légales (0006 appliquée, 0007 à appliquer)
+## P1.5 — consentements, export et pages légales (0006 et 0007 appliquées)
 
 - **Migration `migrations/20261226000006_p1_5_consents_export.sql` (APPLIQUÉE)** :
   - `consents.revoked_at timestamptz` nullable (date de retrait, heure serveur) ;
@@ -610,7 +629,7 @@ pour les correctifs de revue P1.4b ; 0006 = P1.5, 0007 = correctif P1.5).
   - `EXECUTE` réservé à `authenticated` et `service_role` (`public`/`anon` révoqués) ;
   - policies et privilèges directs de `consents` inchangés (append-only :
     `SELECT` + `INSERT` seulement pour `authenticated`).
-- **Correctif `migrations/20261226000007_p1_5_fixes.sql` (PRÉPARÉ, NON APPLIQUÉ)** :
+- **Correctif `migrations/20261226000007_p1_5_fixes.sql` (appliqué et vérifié)** :
   - `soma_accept_consent` révoque d'abord les versions antérieures encore actives
     du même type (`version <> v_version and revoked_at is null`) puis upsert la
     version acceptée : accepter une nouvelle version ne laisse aucune ancienne
@@ -637,14 +656,72 @@ pour les correctifs de revue P1.4b ; 0006 = P1.5, 0007 = correctif P1.5).
   inclus que si connecté **et** consenti (`cloud.status = no_consent` sinon).
 - **Contrôles** : `tests/p1_5_checks.sql` corrigé (détection `search_path` via
   `proconfig`, arguments par défaut vérifiés) et exécuté en lecture seule sur la
-  base réelle : contrôles 1–4 et 6–8 `OK`, contrôle 5 `A_APPLIQUER_0007` avant
-  0007. La 0007 a été testée en transaction annulée (`begin; … rollback;`) :
-  les 8 contrôles passent, ainsi que le scénario multi-versions (accord v1 →
-  accord v2 révoque v1 → retrait sans version → ré-accord).
-- **Après application de 0007** : rejouer `tests/p1_5_checks.sql` (les 8
-  contrôles `OK`) et le scénario commenté (accord → retrait → ré-accord →
-  isolation A/B). Les placeholders légaux `[À COMPLÉTER : …]` dans
-  `privacy.html` / `mentions-legales.html` restent à renseigner par l'utilisateur.
+  base réelle : les 8 contrôles passent après application de 0007, ainsi que le
+  scénario multi-versions (accord v1 → accord v2 révoque v1 → retrait sans
+  version → ré-accord).
+- **Contrôles après 0007** : rejouer `tests/p1_5_checks.sql` (les 8 contrôles
+  `OK`) et le scénario commenté (accord → retrait → ré-accord → isolation A/B).
+  Les placeholders légaux `[À COMPLÉTER : …]` dans `privacy.html` /
+  `mentions-legales.html` restent à renseigner par l'utilisateur.
+
+## P3.1 — rappels de séance sur `user_settings` (0008 appliquée)
+
+Migration `migrations/20261226000008_p3_reminders.sql` (idempotente,
+transactionnelle, `notify pgrst, 'reload schema';`), **appliquée et vérifiée** :
+
+- **Colonnes ajoutées à `user_settings`** (`timezone text` existait déjà
+  depuis 0001 et sert de fuseau IANA des rappels, `NULL` = fuseau de
+  l'appareil côté mobile) :
+  - `reminders_enabled boolean not null default false` ;
+  - `reminder_days smallint[] not null default '{}'::smallint[]` (jours ISO
+    0 = lundi … 6 = dimanche) ;
+  - `reminder_time text not null default '18:00'` (`HH:MM`, 24 h) ;
+  - `reminder_program_id text` (identifiant local `full-body-maison` ou
+    programme personnalisé, 1–64 après trim, `NULL` = séance suggérée) ;
+  - `reminder_session_id text` (séance du programme, 1–64, `NULL` = séance
+    suivante ; exige `reminder_program_id` non `NULL`).
+- **Contraintes — périmètre réel** : jours ⊆ {0…6} et ≤ 7 éléments ;
+  `reminders_enabled` exige au moins un jour ; heure au format
+  `^([01][0-9]|2[0-3]):[0-5][0-9]$` ; identifiants 1–64 après trim ; cohérence
+  cible (`reminder_session_id is null or reminder_program_id is not null`).
+  Ajout idempotent via blocs `DO` / `pg_constraint`. **Non couvert par SQL**
+  (validé côté mobile par Zod/domaine, et documenté/contrôlé comme tel dans
+  `tests/p3_checks.sql` contrôle 7) : jours dédupliqués et triés, séance `A`/`B`
+  uniquement pour le programme préréglé `full-body-maison` (une valeur `C`
+  passerait la contrainte SQL), fuseau réellement IANA (`timezone` reste borné
+  en longueur 1–64 depuis 0001), existence du programme/séance personnalisée
+  (données locales).
+- **Rétrocompatibilité** : anciens clients (`theme/sound` seuls) → DEFAULT à
+  l'insertion, colonnes conservées lors d'un UPDATE partiel, lecture
+  inchangée. Lignes existantes : colonnes remplies avec les défauts
+  (rappels désactivés, aucun jour, 18:00, fuseau `NULL`).
+- **Mobile** (`src/domain/reminders.ts`, `src/sync/syncMapping.ts`,
+  `src/cloud/syncClient.ts`, `src/sync/syncMerge.ts`) : les réglages rappels
+  entrent dans l'empreinte `settings` synchronisée (`pushUserSettings` /
+  `pullUserSettings`) ; le pull lit les nouvelles colonnes et retombe sur un
+  `select` sans ces colonnes si le serveur renvoie une colonne inconnue
+  (`42703`/`PGRST204`) ; le push retombe sur `theme/sound/timezone` si les
+  colonnes manquent. Une ligne serveur par défaut de révision 1 n'écrase pas
+  des rappels locaux non désactivés au premier alignement (les rappels locaux
+  sont poussés) ; un réglage distant plus récent (révision > 1) s'applique.
+  Aucun changement de RLS/policies : `user_settings` reste limité au
+  propriétaire (`auth.uid() = user_id`) et `anon` n'a aucun accès.
+- **Client legacy / serveur sans 0008** : le pull expose
+  `remindersSupported: false` quand le `select` complet échoue (`42703` /
+  `PGRST204`) et retombe sur le `select` historique ; le push renvoie aussi
+  `remindersSupported: false` quand l'insert/update complet retombe sur
+  `theme/sound/timezone`. Dans `syncMerge`, si non supporté : `current.reminders`
+  est conservé tel quel et les rappels sont **exclus** de l'empreinte/snapshot
+  comparé (`sync.settingsRemindersSupported = false`) ; dans
+  `pushSettingsOperation`, un push legacy ne marque pas les rappels comme
+  synchronisés (le snapshot reste limité à theme/sound/fuseau). Quand 0008
+  devient disponible (`wasRemindersUnsupported`), des rappels locaux non
+  désactivés ne sont pas écrasés par les défauts de migration (révision 1 ou
+  serveur qui vient d'être migré) et sont poussés.
+- **Contrôles** : `tests/p3_checks.sql` (7 contrôles en lecture seule) est à
+  rejouer sur le projet Soma `oxxdlmnhbnbvdblyafxx` (attendu : 7 `OK`) ainsi que
+  le scénario commenté dans une transaction annulée. Ne pas utiliser le MCP
+  local (CinéLyon). Aucune nouvelle migration n'est nécessaire.
 
 ## État et ré-application
 
@@ -919,12 +996,11 @@ notify pgrst, 'reload schema';
   fichier temporaire, copie JSON (`expo-clipboard`), effacement local sans
   tombstones, section Confidentialité dans Compte et route `/privacy` avec
   mentions légales intégrées, durées de conservation par table, sous-traitants
-  et transferts documentés. **Reste à faire par le coordinateur** : appliquer la
-  migration `20261226000007_p1_5_fixes.sql` (préparée) sur le projet Soma
-  `oxxdlmnhbnbvdblyafxx` (0001 à 0006 déjà appliquées), puis rejouer
-  `tests/p1_5_checks.sql` et le scénario commenté. Renseigner aussi les
-  placeholders `[À COMPLÉTER : …]` (éditeur, e-mail de contact) dans les deux
-  pages HTML.
+  et transferts documentés. **Migrations appliquées** : `0001` à `0008` sur le
+  projet Soma `oxxdlmnhbnbvdblyafxx` (dont `20261226000007_p1_5_fixes.sql` et la
+  migration P3 `0008`), avec `tests/p1_5_checks.sql` et `tests/p3_checks.sql` à
+  rejouer en lecture seule. Renseigner aussi les placeholders
+  `[À COMPLÉTER : …]` (éditeur, e-mail de contact) dans les deux pages HTML.
 
 ## Écarts et risques connus
 

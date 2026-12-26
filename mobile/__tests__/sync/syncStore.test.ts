@@ -31,6 +31,7 @@ function userState(userId: string, overrides: Partial<SyncUserState> = {}): Sync
     baselineEpoch: 1,
     lastPulledAt: '2026-12-26T10:00:00.000Z',
     snapshot: { settings: 'fp-settings', programs: { 'prog-1': 'fp-prog' }, logs: {} },
+    settingsRemindersSupported: true,
     bases: {
       settings: { revision: 1, updatedAt: '2026-12-26T10:00:00.000Z' },
       programs: {

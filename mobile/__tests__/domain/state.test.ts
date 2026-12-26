@@ -506,6 +506,14 @@ describe('état versionné courant', () => {
       programs: [],
       selectedProgramId: PRESET_PROGRAM_ID,
       selectedProgramSessionId: null,
+      reminders: {
+        enabled: false,
+        days: [],
+        time: '18:00',
+        timezone: null,
+        programId: null,
+        sessionId: null,
+      },
     };
     const parsed = parseAppState(current, NOW);
     expect(parsed).toEqual(current as unknown as typeof parsed);
@@ -662,6 +670,14 @@ describe('état versionné courant', () => {
       programs: [],
       selectedProgramId: PRESET_PROGRAM_ID,
       selectedProgramSessionId: null,
+      reminders: {
+        enabled: false,
+        days: [],
+        time: '18:00',
+        timezone: null,
+        programId: null,
+        sessionId: null,
+      },
     });
     expect(migrateLegacyState(null, NOW)).toEqual(defaultAppState());
   });

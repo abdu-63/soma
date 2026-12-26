@@ -33,6 +33,7 @@ import {
 
 import { clearAllData, setSoundEnabled, setThemePreference, useAppState } from './appState';
 import { ImportDataSheet } from './ImportDataSheet';
+import { RemindersSection } from './RemindersSection';
 import {
   PROGRESS_TIPS,
   WEEK_GOAL,
@@ -517,6 +518,8 @@ export function ProgresScreen({
               testID="sound-switch"
             />
           </View>
+
+          <RemindersSection />
 
           <View
             style={[

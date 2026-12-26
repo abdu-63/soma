@@ -3,6 +3,7 @@ export * from './program';
 export * from './catalog';
 export * from './images';
 export * from './helpers';
+export * from './reminders';
 export * from './programs';
 export * from './workout';
 export * from './schemas';

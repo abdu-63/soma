@@ -29,6 +29,8 @@ export interface SyncSnapshot {
   settings: string | null;
   programs: Record<string, string>;
   logs: Record<string, string>;
+  /** Faux si le serveur ne porte pas encore les colonnes rappels (0008). */
+  remindersSupported?: boolean;
 }
 
 /** Version serveur (`revision` + `updated_at`) mémorisée au dernier pull/push. */
@@ -103,6 +105,12 @@ export interface SyncUserState {
   baselineEpoch: number;
   lastPulledAt: string | null;
   snapshot: SyncSnapshot;
+  /**
+   * Le serveur accepte-t-il les colonnes rappels de `user_settings` ?
+   * false = serveur legacy (avant 0008) : les rappels restent locaux et sont
+   * exclus de l'empreinte/snapshot des réglages comparés.
+   */
+  settingsRemindersSupported: boolean;
   bases: SyncBases;
   outbox: SyncOperation[];
   operationCounter: number;

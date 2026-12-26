@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState as RNAppState, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -8,6 +8,7 @@ import { accountCloudService } from '@/cloud';
 import { retryScreenAwake, useScreenAwake } from '@/feedback';
 import { purgeOrphanExportFiles } from '@/legal';
 import { RestWatcher } from '@/player/restMonitor';
+import { startReminderRuntime } from '@/reminders';
 import { stateStore } from '@/storage';
 import { syncEngine } from '@/sync';
 import { createTheme, ThemeProvider, useTheme, type ThemePreference } from '@/theme';
@@ -33,6 +34,17 @@ function RootNavigator() {
     syncEngine.start();
     return () => {
       syncEngine.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const runtime = startReminderRuntime({
+      onOpenSession: () => {
+        router.navigate('/');
+      },
+    });
+    return () => {
+      runtime.dispose();
     };
   }, []);
 

@@ -8,6 +8,7 @@ export {
   type PrivacyScreenProps,
 } from './PrivacyScreen';
 export { ProgresScreen, type ProgresScreenProps } from './ProgresScreen';
+export { RemindersSection, type RemindersSectionProps } from './RemindersSection';
 export { ExercisePickerSheet, type ExercisePickerSheetProps } from './ExercisePickerSheet';
 export { ProgramDetailScreen, type ProgramDetailScreenProps } from './ProgramDetailScreen';
 export { ProgramsScreen, type ProgramsScreenProps } from './ProgramsScreen';

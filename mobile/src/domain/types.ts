@@ -112,6 +112,23 @@ export interface Settings {
   sound: boolean;
 }
 
+/**
+ * Réglages des rappels hebdomadaires (P3.1).
+ * `days` utilise les jours ISO : 0 = lundi … 6 = dimanche.
+ * `timezone` null = fuseau de l'appareil (détecté au calcul) ;
+ * `programId`/`sessionId` null = séance suivante suggérée.
+ */
+export interface ReminderSettings {
+  enabled: boolean;
+  days: number[];
+  /** Heure locale au format `HH:MM` (24 h). */
+  time: string;
+  /** Fuseau IANA (ex. Europe/Paris) ou null pour suivre l'appareil. */
+  timezone: string | null;
+  programId: string | null;
+  sessionId: string | null;
+}
+
 export const PRESET_PROGRAM_ID = 'full-body-maison' as const;
 export const PRESET_PROGRAM_NAME = 'Full body maison';
 
@@ -190,4 +207,6 @@ export interface AppState {
   selectedProgramId: string;
   /** Séance sélectionnée dans un programme personnalisé (`null` pour le prédéfini). */
   selectedProgramSessionId: string | null;
+  /** Rappels de séance (P3.1, ajout rétrocompatible au schéma v3). */
+  reminders: ReminderSettings;
 }
