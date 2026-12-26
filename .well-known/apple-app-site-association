@@ -1,0 +1,20 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["2QBVJLCNR2.fr.soma.app"],
+        "components": [
+          {
+            "/": "/share.html",
+            "?": { "t": "?*" },
+            "comment": "Page de partage Soma (Soma — app personnelle)"
+          },
+          {
+            "/": "/share/*",
+            "comment": "Chemin universel /share/<token>"
+          }
+        ]
+      }
+    ]
+  }
+}

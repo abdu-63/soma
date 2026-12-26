@@ -12,6 +12,7 @@ import {
 } from '@/domain';
 import type { ResolvedProgram } from '@/domain';
 import { showToast, useToastMessage } from '@/player/notices';
+import { shareService as defaultShareService, type ShareService } from '@/share';
 import { useTheme } from '@/theme';
 import {
   AppText,
@@ -36,6 +37,10 @@ import {
 export interface ProgramsScreenProps {
   onOpenProgram?: (programId: string) => void;
   onBack?: () => void;
+  /** Ouvre l'écran d'import d'un programme partagé (code ou lien). */
+  onImportShared?: () => void;
+  /** Service de partage injectable pour les tests (révocation à la suppression). */
+  shareService?: ShareService;
 }
 
 type PromptState =
@@ -278,7 +283,12 @@ function ProgramCard({
   );
 }
 
-export function ProgramsScreen({ onOpenProgram, onBack }: ProgramsScreenProps = {}) {
+export function ProgramsScreen({
+  onOpenProgram,
+  onBack,
+  onImportShared,
+  shareService,
+}: ProgramsScreenProps = {}) {
   const { theme, accessibility } = useTheme();
   const { colors, spacing } = theme;
   const state = useAppState();
@@ -322,13 +332,30 @@ export function ProgramsScreen({ onOpenProgram, onBack }: ProgramsScreenProps = 
 
   const handleDelete = () => {
     if (!deleteTarget) return;
-    const result = deleteCustomProgram(deleteTarget.id);
+    const deletedProgramId = deleteTarget.id;
+    const result = deleteCustomProgram(deletedProgramId);
     setDeleteTarget(null);
     if (!result.ok) {
       showToast(result.error);
       return;
     }
     showToast('Programme supprimé');
+    void (async () => {
+      try {
+        const revocation = await (shareService ?? defaultShareService).revokeProgramShares(
+          deletedProgramId
+        );
+        if (revocation.ok && revocation.revoked > 0) {
+          showToast(
+            `Programme supprimé · ${revocation.revoked} lien${
+              revocation.revoked > 1 ? 's' : ''
+            } de partage révoqué${revocation.revoked > 1 ? 's' : ''}`
+          );
+        }
+      } catch {
+        // La suppression locale reste valide si la révocation distante échoue.
+      }
+    })();
   };
 
   const handleMove = (program: ResolvedProgram, direction: 'up' | 'down') => {
@@ -397,6 +424,18 @@ export function ProgramsScreen({ onOpenProgram, onBack }: ProgramsScreenProps = 
           Organise tes séances. Sans compte, tout reste sur ton appareil ; avec un compte
           consentant, tes programmes sont synchronisés.
         </AppText>
+        <Button
+          label="Importer un programme partagé"
+          variant="soft"
+          icon={
+            <Ionicons name="download-outline" size={17} color={colors.text} accessible={false} />
+          }
+          onPress={onImportShared}
+          accessibilityHint="Ouvre la saisie d’un code ou d’un lien de partage"
+          testID="import-shared-program-button"
+          block
+          style={{ marginTop: spacing[12], marginHorizontal: spacing[4] }}
+        />
 
         <SectionHead title="Programme historique" />
         <ProgramCard

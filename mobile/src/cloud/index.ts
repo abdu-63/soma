@@ -48,6 +48,16 @@ export {
   type LocalLinkRecord,
   type LocalLinkRecords,
 } from './linkStore';
+export {
+  createSupabaseShareClient,
+  defaultShareCloudClient,
+  type ShareCloudClient,
+  type ShareCreateInput,
+  type ShareCreateResponse,
+  type ShareImportRow,
+  type ShareResolveResponse,
+  type ShareRowRecord,
+} from './shareClient';
 export { createSupabaseSyncClient, defaultSyncCloudClient } from './syncClient';
 export {
   type CloudEntityRef,

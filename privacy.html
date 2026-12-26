@@ -188,6 +188,7 @@
         <li>Programmes personnalisés créés, leurs séances et exercices.</li>
         <li>Réglages (thème, son), préférences d’interface et sélection d’onglet.</li>
         <li>Preuve locale de consentement lorsque tu acceptes ou retires la politique.</li>
+        <li>Traces locales des programmes importés depuis un partage (<code>soma.share.imports.v1</code> : identifiant du partage, nom du programme, date d’import, identifiant local de la copie — aucun jeton de partage ni contenu de payload).</li>
         <li>Illustrations et catalogue d’exercices embarqués dans l’application.</li>
       </ul>
       <p>
@@ -209,6 +210,7 @@
         <li><strong>Programmes personnalisés</strong> : noms, positions, séances et exercices (identifiants du catalogue local).</li>
         <li><strong>Historique des séances</strong> : programme, séance, dates de début et de fin, durée, nombre de séries et d’exercices réalisés.</li>
         <li><strong>Consentements</strong> : type de document, version, date d’accord, date de retrait éventuelle et URL du document.</li>
+        <li><strong>Partages de programme</strong> (compte connecté avec consentement valide) : instantané figé du programme (nom, séances, identifiants d’exercices du catalogue, séries, répétitions, repos), nom du programme, hash SHA-256 du jeton de partage (le jeton en clair n’est jamais stocké côté serveur), dates de création, d’expiration et de révocation, et trace d’import par compte (identifiant du partage, date d’import). Aucune copie locale de programme n’est envoyée ; le destinataire peut ouvrir un lien sans compte, mais l’import en copie reste sur son appareil.</li>
         <li><strong>Journaux techniques Supabase</strong> : connexions, requêtes et erreurs nécessaires au fonctionnement et à la sécurité du service, conservés selon la politique de Supabase.</li>
       </ul>
       <p>
@@ -240,6 +242,11 @@
               <td>Synchronisation optionnelle des données de séance et preuve de consentement</td>
               <td>Réglages, programmes personnalisés, historique, consentements</td>
               <td>Consentement explicite (art. 6.1.a RGPD), recueilli dans l’écran Compte avant toute synchronisation et retirable à tout moment</td>
+            </tr>
+            <tr>
+              <td>Partage d’un programme par lien (compte connecté avec consentement valide)</td>
+              <td>Instantané du programme partagé, hash du jeton de partage, dates du lien, trace d’import par compte</td>
+              <td>Consentement explicite (art. 6.1.a RGPD) ; le retrait du consentement désactive le partage</td>
             </tr>
             <tr>
               <td>Sécurité du service, prévention des abus et limitation des envois de codes</td>
@@ -281,9 +288,9 @@
           </thead>
           <tbody>
             <tr>
-              <td>Données locales de l’appareil (<code>fullbody.v1</code>, réglages, preuve locale de consentement)</td>
+              <td>Données locales de l’appareil (<code>fullbody.v1</code>, réglages, preuve locale de consentement, traces d’import <code>soma.share.imports.v1</code>)</td>
               <td>Jusqu’à effacement local ou désinstallation</td>
-              <td>Progrès → Réglages → « Effacer mes données » efface uniquement cet appareil : historique, programmes personnalisés et séance en cours ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation. La désinstallation efface tout le stockage local.</td>
+              <td>Progrès → Réglages → « Effacer mes données » efface uniquement cet appareil : historique, programmes personnalisés, séance en cours et traces locales d’import de partages (<code>soma.share.imports.v1</code>) ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation. La désinstallation efface tout le stockage local.</td>
             </tr>
             <tr>
               <td><code>profiles</code>, <code>user_settings</code></td>
@@ -309,6 +316,16 @@
               <td><code>consents</code> (accords et retraits)</td>
               <td>Tant que le compte existe</td>
               <td>Suppression du compte (cascade) ; le retrait est horodaté</td>
+            </tr>
+            <tr>
+              <td><code>shares</code> (liens de partage de programme)</td>
+              <td>Jusqu’à révocation, expiration (30 jours par défaut côté app ; 90 jours si non précisé côté serveur ; 365 jours maximum), puis purge 30 jours après révocation/expiration, ou suppression du compte</td>
+              <td>Révocation immédiate depuis l’app (les copies déjà importées restent locales) ; le retrait du consentement révoque les liens actifs ; purge automatique des liens révoqués/expirés après 30 jours lors du listage ou de la création (RPC <code>soma_purge_shares</code>) ; suppression du compte (cascade <code>shares</code> et <code>share_imports</code>)</td>
+            </tr>
+            <tr>
+              <td><code>share_imports</code> (trace des imports en copie par compte)</td>
+              <td>Tant que le compte destinataire existe (ou jusqu’à la purge du partage)</td>
+              <td>Suppression du compte (cascade), suppression/purge du partage (cascade) ; la copie locale du programme n’est pas concernée</td>
             </tr>
             <tr>
               <td>Journaux techniques Supabase</td>
@@ -392,9 +409,9 @@
       <p>Tu disposes des droits d’accès, de rectification, d’effacement, de portabilité, d’opposition et de limitation du traitement :</p>
       <ul>
         <li><strong>Accès et portabilité</strong> : dans l’app mobile, Compte → Confidentialité → <strong>« Exporter mes données »</strong> produit un fichier JSON complet (données locales, et données du compte si tu es connecté : réglages, programmes, historique, consentements), à partager ou copier vers l’app Notes. Hors ligne, la partie locale est exportée et les données cloud sont signalées comme indisponibles.</li>
-        <li><strong>Effacement du compte</strong> : Compte → Zone de danger → <strong>« Supprimer mon compte »</strong> supprime côté serveur le profil, les réglages, les programmes, l’historique et les consentements (RPC <code>delete_own_account</code>), puis efface la session et les données de l’appareil. Action irréversible confirmée par dialogue.</li>
-        <li><strong>Effacement local seul</strong> : Progrès → Réglages → <strong>« Effacer mes données »</strong> efface uniquement cet appareil : historique des séances, programmes personnalisés et séance en cours ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation.</li>
-        <li><strong>Retrait du consentement</strong> : Compte → Confidentialité → <strong>« Retirer mon consentement »</strong> enregistre le retrait pour toutes les versions actives (localement et côté serveur via <code>soma_revoke_consent</code> lorsque la connexion est disponible), déconnecte le compte sur l’appareil et suspend la synchronisation jusqu’à un nouvel accord. Un retrait effectué sur un autre appareil est détecté avant le prochain cycle de synchronisation. Tes données locales restent intactes.</li>
+        <li><strong>Effacement du compte</strong> : Compte → Zone de danger → <strong>« Supprimer mon compte »</strong> supprime côté serveur le profil, les réglages, les programmes, l’historique, les consentements, les partages émis (<code>shares</code>) et les traces d’import (<code>share_imports</code>) (RPC <code>delete_own_account</code>), puis efface la session et les données de l’appareil. Action irréversible confirmée par dialogue.</li>
+        <li><strong>Effacement local seul</strong> : Progrès → Réglages → <strong>« Effacer mes données »</strong> efface uniquement cet appareil : historique des séances, programmes personnalisés, séance en cours et traces locales d’import de partages (<code>soma.share.imports.v1</code>) ; le thème, le son et la preuve locale de consentement sont conservés. Les données du compte ne sont pas supprimées et peuvent revenir à la prochaine synchronisation.</li>
+        <li><strong>Retrait du consentement</strong> : Compte → Confidentialité → <strong>« Retirer mon consentement »</strong> enregistre le retrait pour toutes les versions actives (localement et côté serveur via <code>soma_revoke_consent</code> lorsque la connexion est disponible), révoque les liens de partage actifs du compte (<code>shares.revoked_at</code>, les copies déjà importées restant utilisables), déconnecte le compte sur l’appareil et suspend la synchronisation jusqu’à un nouvel accord. Un retrait effectué sur un autre appareil est détecté avant le prochain cycle de synchronisation. Tes données locales restent intactes.</li>
         <li><strong>Refus du consentement</strong> : le compte créé pour le code OTP est supprimé côté serveur si la connexion le permet, puis la session locale est effacée ; en cas d’échec ou hors ligne, un message honnête indique que le compte n’a pas pu être supprimé et qu’aucune donnée de séance n’a été envoyée.</li>
         <li><strong>Rectification, limitation, opposition</strong> : contacte le responsable de traitement à l’adresse indiquée ci-dessus.</li>
         <li><strong>Réclamation</strong> : tu peux saisir la CNIL, 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, ou en ligne sur <a href="https://www.cnil.fr" rel="noopener noreferrer">www.cnil.fr</a>.</li>

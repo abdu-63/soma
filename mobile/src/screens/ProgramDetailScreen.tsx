@@ -12,6 +12,7 @@ import {
 } from '@/domain';
 import type { CustomProgramSession, ResolvedProgram } from '@/domain';
 import { showToast, useToastMessage } from '@/player/notices';
+import { shareService as defaultShareService, type ShareService } from '@/share';
 import { useTheme } from '@/theme';
 import {
   AppText,
@@ -25,6 +26,7 @@ import {
   Toast,
 } from '@/ui';
 
+import { ShareProgramSheet, type ShareMessageFn } from './ShareProgramSheet';
 import {
   addCustomProgramSession,
   deleteCustomProgram,
@@ -45,6 +47,12 @@ export interface ProgramDetailScreenProps {
   onStartSession?: (sessionId: string) => void;
   /** Ouvre l'éditeur de séance d'un programme personnalisé. */
   onEditSession?: (sessionId: string) => void;
+  /** Ouvre l'écran Compte depuis la feuille de partage (connexion / consentement). */
+  onOpenAccount?: () => void;
+  /** Service de partage injectable pour les tests ; instance partagée par défaut. */
+  shareService?: ShareService;
+  /** Feuille de partage système injectable pour les tests. */
+  shareFn?: ShareMessageFn;
 }
 
 function pluralize(count: number, singular: string, plural: string): string {
@@ -402,6 +410,9 @@ export function ProgramDetailScreen({
   onBack,
   onStartSession,
   onEditSession,
+  onOpenAccount,
+  shareService,
+  shareFn,
 }: ProgramDetailScreenProps) {
   const { theme } = useTheme();
   const { colors, spacing } = theme;
@@ -409,6 +420,7 @@ export function ProgramDetailScreen({
   const toastMessage = useToastMessage();
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteProgramOpen, setDeleteProgramOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [deleteSessionTarget, setDeleteSessionTarget] = useState<{
     id: string;
     name: string;
@@ -489,7 +501,8 @@ export function ProgramDetailScreen({
   };
 
   const handleDeleteProgram = () => {
-    const result = deleteCustomProgram(program.id);
+    const deletedProgramId = program.id;
+    const result = deleteCustomProgram(deletedProgramId);
     setDeleteProgramOpen(false);
     if (!result.ok) {
       showToast(result.error);
@@ -497,6 +510,23 @@ export function ProgramDetailScreen({
     }
     showToast('Programme supprimé');
     onBack?.();
+    // Best-effort : révoque les liens de partage actifs du programme supprimé.
+    void (async () => {
+      try {
+        const revocation = await (shareService ?? defaultShareService).revokeProgramShares(
+          deletedProgramId
+        );
+        if (revocation.ok && revocation.revoked > 0) {
+          showToast(
+            `Programme supprimé · ${revocation.revoked} lien${
+              revocation.revoked > 1 ? 's' : ''
+            } de partage révoqué${revocation.revoked > 1 ? 's' : ''}`
+          );
+        }
+      } catch {
+        // La suppression locale reste valide si la révocation distante échoue.
+      }
+    })();
   };
 
   const handleAddSession = () => {
@@ -644,6 +674,17 @@ export function ProgramDetailScreen({
             accessibilityLabel={`Dupliquer ${program.name}`}
             testID="duplicate-program-detail-button"
           />
+          <Button
+            label="Partager"
+            variant="soft"
+            icon={
+              <Ionicons name="share-outline" size={16} color={colors.text} accessible={false} />
+            }
+            onPress={() => setShareOpen(true)}
+            accessibilityLabel={`Partager ${program.name}`}
+            accessibilityHint="Ouvre la feuille de partage et la liste des liens émis"
+            testID="share-program-button"
+          />
           {!isPreset ? (
             <DangerButton
               label="Supprimer"
@@ -769,6 +810,15 @@ export function ProgramDetailScreen({
           />
         </>
       ) : null}
+
+      <ShareProgramSheet
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        program={program}
+        service={shareService}
+        onOpenAccount={onOpenAccount}
+        shareFn={shareFn}
+      />
 
       <Toast message={toastMessage} />
     </>

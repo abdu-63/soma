@@ -1,10 +1,29 @@
-# Supabase — Soma (lots P1.1 à P1.5 et P3.1)
+# Supabase — Soma (lots P1.1 à P1.5, P3.1, P4.1a et correctifs P4 0010)
 
 Ce dossier contient les fichiers de migration et de contrôle **versionnés** du
 schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 `schemas.ts`, `programs.ts`, `workout.ts` et `reminders.ts`, schéma mobile v3
 étendu avec les rappels rétrocompatibles).
 
+> **État au 26/12/2026 — migration P4 `20261226000009_p4_shares.sql` APPLIQUÉE
+> (vérifiée par `tests/p4_checks.sql` : contrôles 1, 2, 3, 5, 6, 7 `OK`) ;
+> correctifs de revue `20261226000010_p4_fixes.sql` PRÉPARÉS, NON APPLIQUÉS** :
+> la 0010 durcit les grants/policies de `shares` (SELECT seul pour
+> `authenticated`, écritures via RPC uniquement), redéfinit
+> `soma_create_share` (validation JSON stricte, consentement limité à la
+> version courante `v1-2026-12-26`, plafond de 50 partages actifs), fait
+> révoquer les partages actifs par `soma_revoke_consent` lors d'un retrait
+> `privacy_policy`, et ajoute `soma_purge_shares` (purge des liens
+> révoqués/expirés après 30 jours). Le coordinateur la poussera via
+> `npx supabase@latest db push --remote="$DATABASE_URL" --yes`, puis rejouera
+> `tests/p4_checks.sql` (lecture seule) : sur la base actuelle, les contrôles
+> 1, 2, 3, 5, 6, 7 affichent `OK` et les contrôles 4 et 8
+> `A_APPLIQUER_0010` ; après 0010, les 8 contrôles sont `OK`. Tant que 0010
+> n'est pas appliquée, les écritures directes sur `shares` restent possibles
+> pour `authenticated` (l'app n'en utilise aucune : uniquement RPC) et le
+> plafond/la purge/la révocation au retrait du consentement ne sont pas actifs
+> côté serveur.
+>
 > **État au 26/12/2026 — migrations 0001 à 0008 APPLIQUÉES et vérifiées** :
 > le projet Soma `oxxdlmnhbnbvdblyafxx` porte le schéma P1 complet, les
 > correctifs P1.5 et la migration P3
@@ -102,12 +121,15 @@ schéma Supabase de Soma (modèle aligné sur `mobile/src/domain/types.ts`,
 | `migrations/20261226000006_p1_5_consents_export.sql` | Migration P1.5 **appliquée et vérifiée**, idempotente et transactionnelle : colonne `consents.revoked_at timestamptz`, RPC `soma_accept_consent(p_type, p_version, p_document_url)` (upsert contrôlé par `auth.uid()`, réactive après retrait) et `soma_revoke_consent(p_type, p_version)` (horodate le retrait, retourne le nombre de lignes). Aucun changement de policy : `consents` reste append-only en accès direct (`SELECT` + `INSERT`). |
 | `migrations/20261226000007_p1_5_fixes.sql` | Correctif P1.5 **appliqué et vérifié**, idempotent et transactionnel : `soma_accept_consent` révoque les versions antérieures actives du même type avant l'upsert ; `soma_revoke_consent` sans version (`p_version default null`) révoque toutes les versions actives du type. Policies et privilèges table inchangés. |
 | `migrations/20261226000008_p3_reminders.sql` | Migration P3.1 **appliquée et vérifiée**, idempotente et transactionnelle : colonnes `reminders_enabled boolean not null default false`, `reminder_days smallint[] not null default '{}'` (jours ISO 0 = lundi … 6 = dimanche), `reminder_time text not null default '18:00'`, `reminder_program_id text`, `reminder_session_id text` sur `user_settings` (`timezone` déjà présente), contraintes de bornes/format/cohérence, commentaires, `notify pgrst`. |
+| `migrations/20261226000009_p4_shares.sql` | Migration **P4.1a APPLIQUÉE**, idempotente et transactionnelle : tables `shares` (`token_hash` SHA-256, `expires_at`, `revoked_at`, `payload` instantané JSON, `program_key`, `program_name`, `owner_id`), `share_imports` (`(share_id, user_id)` unique), index, RLS (propriétaire seul ; `share_imports` en lecture de ses imports), RPC `soma_create_share` / `soma_resolve_share` / `soma_revoke_share` / `soma_record_share_import` (`security definer`, `search_path = ''`), privilèges explicites, `notify pgrst`. |
+| `migrations/20261226000010_p4_fixes.sql` | Correctifs de revue P4 **préparés (non appliqués)**, idempotents et transactionnels : révocation des grants INSERT/UPDATE/DELETE et suppression des policies d'écriture directe sur `shares` (SELECT seul pour `authenticated`), `soma_create_share` durcie (types JSON stricts, clés inconnues/doublons refusés, consentement `privacy_policy` `v1-2026-12-26`, plafond 50 partages actifs, SQLSTATE 54000), `soma_revoke_consent` révoquant aussi les partages actifs lors d'un retrait `privacy_policy`, nouvelle RPC `soma_purge_shares(p_retention_days integer default 30)`, `notify pgrst`. |
 | `tests/p1_1_rls_checks.sql` | Requêtes de contrôle **en lecture seule** (catalogue `pg_*` + checklist) et scénario RLS attendu en commentaire, à rejouer sur une base de test. |
 | `tests/p1_3_checks.sql` | Contrôles **en lecture seule** P1.3 : colonnes/contraintes `client_key`, index `btrim`, sécurité et privilèges EXECUTE de `delete_own_account()`, absence de `client_key` non trim. |
 | `tests/p1_4a_checks.sql` | Contrôles **en lecture seule** P1.4a (0003 + 0004) : colonnes/contraintes `client_key` des enfants, index uniques partiels par parent, absence de `client_key` NULL sur `programs`/`workout_logs`, triggers de propagation, privilèges de `soma_sync_server_time()`, corps `clock_timestamp()` / `is distinct from`, défaut `theme='dark'`, et scénario comportemental commenté (INSERT/UPDATE enfant sous RLS → parent + RPC timestamptz). |
 | `tests/p1_4b_checks.sql` | Contrôles **en lecture seule** P1.4b (0005) : signature/retour, `security definer` + `search_path` vide + corps de purge, privilèges `anon`/`authenticated`/`service_role`, index de purge/unicité et triggers de révision attendus, scénario comportemental commenté. |
 | `tests/p1_5_checks.sql` | Contrôles **en lecture seule** P1.5 (0006 + 0007) : colonne `revoked_at`, signatures/`security definer`/`search_path` (`proconfig`)/privilèges des RPC `soma_accept_consent` et `soma_revoke_consent`, corps upsert + retrait, portée multi-versions de l'accord (0007) et du retrait sans version, policies append-only et privilèges de `consents`, scénario comportemental commenté. |
 | `tests/p3_checks.sql` | Contrôles **en lecture seule** P3 (0008) : colonnes/type/nullabilité/défauts des rappels sur `user_settings`, 6 contraintes, valeurs par défaut sur lignes existantes, RLS et privilèges `user_settings`, triggers `updated_at`/`revision`, périmètre réel des contraintes (bornes/format/cohérence) et contrôle documenté des règles métier validées côté mobile uniquement (doublons/ordre des jours, A/B du préréglé, fuseau IANA, existence programme/séance) ; 7 contrôles `OK` attendus. |
+| `tests/p4_checks.sql` | Contrôles **en lecture seule** P4 (0009 + 0010) en 8 contrôles robustes avant application (`to_regclass`/`to_regprocedure`, messages `A_APPLIQUER_0009` / `A_APPLIQUER_0010`) : colonnes, contraintes, index, RLS durcie et grants (0010), signatures/privilèges/corps des RPC 0009, correctifs 0010 (validation, plafond 50, retrait consentement, purge) ; sur la base 0009 seule : 6 `OK` + 2 `A_APPLIQUER_0010`, après 0010 : 8 `OK` + scénario comportemental commenté. |
 | `README.md` | Ce document. |
 
 ## Tables créées (schéma `public`)
@@ -1053,3 +1075,124 @@ notify pgrst, 'reload schema';
   intervention (MCP, CLI, Dashboard) doit viser le projet Soma
   `oxxdlmnhbnbvdblyafxx`, et aucune clé `service_role` ne doit entrer dans
   l'app.
+
+## P4.1a — partage de programme (0009 appliquée, correctifs 0010 préparés non appliqués)
+
+Migrations `migrations/20261226000009_p4_shares.sql` (**appliquée**,
+idempotente, transactionnelle, `notify pgrst, 'reload schema';`) et
+`migrations/20261226000010_p4_fixes.sql` (**préparée, non appliquée**).
+Contrôles en lecture seule : `tests/p4_checks.sql`.
+
+### Décisions
+
+- **Un partage = un lien vers un instantané figé** du programme : payload JSON
+  `{ version: 1, programName, sessions: [{ name, exercises: [{ exerciseId,
+  sets, reps, rest }] }] }`, validé côté client par Zod (bornes alignées sur
+  `customProgramSchema` : 1–10 séances, ≤ 15 exercices par séance, séries 1–10,
+  reps 1–30, repos 0–300). À la **création**, le mobile ne conserve que les
+  exercices présents dans son `CATALOG` (les exercices retirés sont ignorés ;
+  un programme sans exercice valide est refusé). À la **résolution/import**, un
+  `exerciseId` inconnu du catalogue local est accepté (chaîne 1–64) et conservé
+  en copie comme « Exercice retiré du catalogue » (fallback du domaine, ligne
+  remplaçable/retirable) : un lien émis avec un catalogue plus récent ne casse
+  pas. Taille : le client plafonne le JSON brut à **30 Ko** (marge) et le
+  serveur contrôle `payload::text` jsonb (espaces compris) à **32 Ko**.
+  **Aucune donnée personnelle** dans le payload ni dans le lien (pas de
+  `owner_id`, d'e-mail, d'identifiant local ni d'auteur).
+- **Créateur** : compte connecté avec consentement P1.5 actif sur la version
+  courante (`consents.type = 'privacy_policy'`, `version = 'v1-2026-12-26'`,
+  `revoked_at is null` — aligné sur `PRIVACY_POLICY_VERSION`, à faire évoluer
+  dans une future migration en cas de nouvelle version), vérifié côté app
+  (porte de consentement) **et** dans `soma_create_share` (`42501` sinon). Un
+  retrait de consentement `privacy_policy` (`soma_revoke_consent`, 0010)
+  révoque aussi immédiatement tous les partages actifs du compte.
+- **Destinataire** : peut résoudre un lien sans compte (`soma_resolve_share`
+  accessible à `anon` + `authenticated`) car l'import en copie est **local**
+  dans `AppState.programs` et ne nécessite aucun compte. Aucune écriture n'est
+  possible par `anon` : `share_imports` reste réservé à `authenticated`.
+- **Révocation** : `revoked_at` (soft) empêche les nouveaux imports et retire
+  le lien ; **les copies déjà importées restent utilisables** (aucune
+  suppression à distance : la copie est locale, `share_imports` n'est qu'une
+  trace « déjà importé » par compte).
+- **Jeton** : 16 octets aléatoires pgcrypto = 32 hex (128 bits), retourné en
+  clair **une seule fois** par `soma_create_share` ; seul `token_hash`
+  (SHA-256 hex, 64 caractères) est stocké. Le « code court » lisible est le
+  même jeton regroupé par 4 (`XXXX-XXXX-…`), saisi de façon tolérante.
+- **Anti-énumération** : jeton non devinable et **erreur générique unique**
+  (`22023` « Lien de partage introuvable, expiré ou révoqué ») pour format
+  invalide, jeton inconnu, lien expiré ou révoqué ; aucun jeton journalisé.
+- **Expiration** : le client demande **30 jours par défaut** (bornes 1–365) ;
+  si `p_expires_at` est NULL, le serveur applique un repli de **90 jours** ;
+  maximum serveur 365 jours, date strictement future.
+- **Plafond et purge (0010)** : au plus **50 partages actifs** par compte
+  (non révoqués, non expirés) — le 51e appel renvoie SQLSTATE `54000` et un
+  message clair côté app ; `soma_purge_shares(p_retention_days default 30)`
+  supprime, pour le compte courant uniquement, les liens révoqués ou expirés
+  depuis plus de N jours (bornes 1–3650), appelée en best-effort au listage et
+  à la création. Les liens récents restent listés (Actif/Révoqué/Expiré).
+- **Rate limiting / DoS** : aucun rate limiting par IP ou par compte n'est
+  implémenté côté base en P4 (pas de table de tentatives ni de cron). Mitigations
+  en place : jetons 128 bits non devinables, erreur générique sans oracle,
+  aucune donnée personnelle dans le payload/lien, résolution seule accessible
+  à `anon` (lecture seule), plafond de 50 partages actifs, purge des liens
+  anciens, consentement requis pour créer, liens expirant au plus en 365 jours,
+  RLS stricte (lecture seule propriétaire sur `shares`). Limite résiduelle :
+  un compte authentifié peut créer/révoquer des liens à la limite du plafond et
+  la résolution publique peut être appelée en boucle ; si besoin, configurer
+  des limites de débit PostgREST/Supabase ou une Edge Function dédiée.
+- **Suppression de compte** : `delete_own_account()` (0002) purge déjà
+  `shares.owner_id = auth.uid()` et `share_imports.user_id = auth.uid()` ; les
+  FK `on delete cascade` complètent le nettoyage.
+
+### Tables et RLS
+
+- `shares` : `id uuid`, `owner_id uuid → auth.users` (cascade), `token_hash
+  text unique` (format `^[0-9a-f]{64}$`), `program_key text` (optionnel 1–64),
+  `program_name text` (1–60), `payload jsonb` (objet ≤ 32 Ko), `created_at`,
+  `expires_at`, `revoked_at`. Depuis **0010** : `authenticated` n'a que
+  `SELECT` (policy `shares_select_own` propriétaire uniquement) ; les policies
+  et grants d'écriture directe de 0009 (`shares_insert_own`,
+  `shares_update_own`, `shares_delete_own`) sont supprimés/révoqués — toute
+  écriture passe par les RPC `security definer`. `anon` aucun privilège ni
+  policy.
+- `share_imports` : `id uuid`, `share_id uuid → shares` (cascade), `user_id
+  uuid → auth.users` (cascade), `source_program_name text`, `imported_at`,
+  contrainte unique `(share_id, user_id)`. RLS : `share_imports_select_own`
+  (lecture seule de ses propres imports) ; écritures via
+  `soma_record_share_import` (lien actif vérifié, idempotent). `anon` aucun
+  privilège.
+- Index : `shares_owner_created_idx`, `shares_owner_program_idx`,
+  `shares_active_expires_idx`, `share_imports_user_imported_idx`,
+  `share_imports_share_idx` (+ unicité `token_hash` et `(share_id, user_id)`).
+
+### RPC (`security definer`, `search_path = ''`)
+
+| RPC | Signature | Retour | EXECUTE |
+| --- | --- | --- | --- |
+| `soma_create_share` | `(p_payload jsonb, p_expires_at timestamptz default null, p_program_key text default null)` | `jsonb` (`share_id`, `token` en clair une seule fois, `program_name`, `program_key`, `created_at`, `expires_at`) | `authenticated`, `service_role` |
+| `soma_resolve_share` | `(p_token text)` | `jsonb` (`share_id`, `program_name`, `payload`, `created_at`, `expires_at`) ; erreur générique sinon | `anon`, `authenticated`, `service_role` |
+| `soma_revoke_share` | `(p_share_id uuid)` | `boolean` (`true` si un partage actif du propriétaire a été révoqué) | `authenticated`, `service_role` |
+| `soma_record_share_import` | `(p_token text)` | `jsonb` (`share_id`, `imported_at`) ; idempotent, refuse lien expiré/révoqué | `authenticated`, `service_role` |
+| `soma_purge_shares` (0010) | `(p_retention_days integer default 30)` | `integer` : nombre de partages révoqués/expirés du compte supprimés (rétention 1–3650 j, imports en cascade) | `authenticated`, `service_role` |
+
+`public` est révoqué sur toutes les RPC ; `anon` n'a que
+`soma_resolve_share`. Le jeton est normalisé (tirets/espaces retirés,
+minuscules) et haché en SHA-256 avant recherche. `soma_create_share` (0010)
+refuse les clés JSON inconnues, les types non stricts, les doublons de séance
+ou d'exercice, applique le plafond de 50 partages actifs et la version
+courante du consentement.
+
+### Contrôles et scénario
+
+Exécuter `tests/p4_checks.sql` (lecture seule) : sur la base actuelle (0009
+appliquée, 0010 non appliquée), les contrôles 1, 2, 3, 5, 6, 7 sont `OK` et les
+contrôles 4 et 8 affichent `A_APPLIQUER_0010`. Après application de 0010 (et
+rejeu idempotent), les 8 contrôles sont `OK`. Dérouler ensuite le scénario
+commenté dans le fichier (création sans consentement/version obsolète refusée,
+création + hash, payload invalide/plafond 50, résolution anon avec exercice
+inconnu accepté, erreur générique, import idempotent, isolation RLS, écritures
+directes refusées, révocation, retrait du consentement révoquant les liens,
+purge des liens anciens, `delete_own_account`). La migration 0010 a été
+validée en transaction annulée (`begin; … rollback;`, double exécution
+idempotente + 8 contrôles `OK`) sans être appliquée. Le mobile ne dépend
+d'aucune modification du projet CinéLyon.

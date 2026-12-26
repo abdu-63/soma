@@ -22,6 +22,9 @@ export default function ProgramDetailRoute() {
           params: { programId, sessionId },
         });
       }}
+      onOpenAccount={() => {
+        router.push('/account');
+      }}
     />
   );
 }

@@ -34,6 +34,8 @@ import type {
   WorkoutTarget,
 } from '@/domain';
 import { beginProgramWorkout, jumpToExercise } from '@/player/engine';
+import { buildImportedProgram } from '@/share/shareImport';
+import { clearLocalShareImports } from '@/share/shareStore';
 import { stateStore, useAppStateStore } from '@/storage';
 
 /** État applicatif observé par les écrans (abonné au magasin global). */
@@ -176,6 +178,20 @@ export function duplicateCustomProgram(
 ): ProgramOperationResult {
   const current = stateStore.getState();
   return applyProgramOperation(duplicateProgramOperation(current.programs, programId, now));
+}
+
+/**
+ * Import en copie d'un programme partagé (P4.2) : construit un nouveau
+ * programme personnalisé depuis l'instantané validé (nouvel id, nom suffixé en
+ * cas de collision, séances/exercices locaux) et l'ajoute à « Mes programmes »
+ * sans modifier les programmes existants. Limite de 20 programmes respectée.
+ */
+export function importSharedProgram(
+  payload: unknown,
+  now: number = Date.now()
+): ProgramOperationResult {
+  const current = stateStore.getState();
+  return applyProgramOperation(buildImportedProgram(current.programs, payload, now));
 }
 
 export function renameCustomProgram(
@@ -409,14 +425,15 @@ export function updateReminderSettings(patch: Partial<ReminderSettings>): Remind
 }
 
 /**
- * Efface le dépôt local (historique, programmes, séance active, sélections) puis
- * remet le magasin dans son état par défaut en gardant les réglages (thème, son)
- * et la preuve locale de consentement (`soma.consent.v1`, séparée). À appeler via
+ * Efface le dépôt local (historique, programmes, séance active, sélections) et
+ * les traces locales d'import de partages (`soma.share.imports.v1`) puis remet
+ * le magasin dans son état par défaut en gardant les réglages (thème, son) et la
+ * preuve locale de consentement (`soma.consent.v1`, séparée). À appeler via
  * `SyncEngine.runLocalOnlyReset` pour ne générer aucune opération de synchro.
  */
-export function clearAllData(): Promise<void> {
+export async function clearAllData(): Promise<void> {
   const { settings } = stateStore.getState();
   const clearing = stateStore.clear();
   stateStore.setState({ ...defaultAppState(), settings });
-  return clearing;
+  await Promise.all([clearing, clearLocalShareImports()]);
 }

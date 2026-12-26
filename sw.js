@@ -2,7 +2,7 @@
 'use strict';
 
 // Incrémenter CACHE_NAME à chaque modification de index.html, styles.css, app.js ou des illustrations.
-const CACHE_NAME = 'soma-shell-v14';
+const CACHE_NAME = 'soma-shell-v15';
 // Préfixes des caches à purger à l’activation (dont l’ancien nom « fullbody »).
 const CACHE_PREFIXES = ['fullbody-', 'soma-'];
 
@@ -75,21 +75,34 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Navigation : réseau d’abord pour récupérer la dernière version, cache en secours hors ligne.
+  // Seules les navigations vers la coquille (racine / index.html) mettent à jour le cache
+  // index.html : share.html, privacy.html et mentions-legales.html ne l’écrasent jamais.
   if (request.mode === 'navigate') {
+    const pathname = url.pathname;
+    const isShell = pathname === '/' || pathname.endsWith('/index.html');
+    const isSharePage = pathname.endsWith('/share.html');
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && isShell) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(scopeUrl('index.html'), copy));
           }
           return response;
         })
-        .catch(() => caches.match(scopeUrl('index.html'))
-          .then((cached) => cached || new Response('Application indisponible hors ligne.', {
-            status: 503,
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          })))
+        .catch(() => {
+          if (isSharePage) {
+            return new Response('Lien de partage indisponible hors ligne : ouvre Soma puis Programmes → Importer un programme partagé.', {
+              status: 503,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            });
+          }
+          return caches.match(scopeUrl('index.html'))
+            .then((cached) => cached || new Response('Application indisponible hors ligne.', {
+              status: 503,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            }));
+        })
     );
     return;
   }

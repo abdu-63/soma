@@ -12,6 +12,9 @@ export default function ProgramsRoute() {
       onOpenProgram={(programId) => {
         router.push({ pathname: '/program/[id]', params: { id: programId } });
       }}
+      onImportShared={() => {
+        router.push('/share');
+      }}
     />
   );
 }
