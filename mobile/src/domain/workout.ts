@@ -1,5 +1,11 @@
 import { CATALOG, findCatalogExercise } from './catalog';
-import { PROGRAM, SESSION_IDS } from './program';
+import {
+  PRESET_PROGRAMS,
+  isPresetSessionFor,
+  nextPresetSessionIdFor,
+  presetDefinition,
+  presetSession,
+} from './presets';
 import type {
   ActiveWorkout,
   AppState,
@@ -11,7 +17,7 @@ import type {
   SessionId,
   WorkoutLog,
 } from './types';
-import { PRESET_PROGRAM_ID, PRESET_PROGRAM_NAME } from './types';
+import { PRESET_PROGRAM_ID, isPresetProgramId } from './types';
 
 /** Séance résolue prête à être jouée ou affichée (prédéfinie ou personnalisée). */
 export interface ResolvedWorkoutSession {
@@ -35,8 +41,9 @@ export interface WorkoutSuggestion {
 
 export const RETIRED_EXERCISE_NAME = 'Exercice retiré du catalogue';
 
-export function isPresetSessionId(value: unknown): value is SessionId {
-  return value === 'A' || value === 'B';
+/** Vrai si `sessionId` est une séance valide du programme prédéfini `programId`. */
+export function isPresetSessionId(programId: string, sessionId: unknown): sessionId is SessionId {
+  return isPresetSessionFor(programId, sessionId);
 }
 
 function estimateMinutesOf(exercises: readonly Exercise[]): number {
@@ -49,15 +56,19 @@ function estimateMinutesOf(exercises: readonly Exercise[]): number {
   return Math.max(1, Math.round(totalSec / 60));
 }
 
-/** Résout une séance prédéfinie A/B depuis `PROGRAM`. */
-export function resolvePresetSession(sessionId: string): ResolvedWorkoutSession | null {
-  if (!isPresetSessionId(sessionId)) return null;
-  const session = PROGRAM[sessionId];
+/** Résout une séance d'un programme prédéfini (Push / Pull maison ou PPL salle). */
+export function resolvePresetSession(
+  programId: string,
+  sessionId: string
+): ResolvedWorkoutSession | null {
+  const definition = presetDefinition(programId);
+  const session = presetSession(programId, sessionId);
+  if (!definition || !session) return null;
   return {
-    programId: PRESET_PROGRAM_ID,
-    programName: PRESET_PROGRAM_NAME,
+    programId: definition.id,
+    programName: definition.name,
     kind: 'preset',
-    sessionId,
+    sessionId: session.id,
     sessionName: session.title,
     exercises: session.exercises.map((exercise) => ({ ...exercise })),
     estimateMinutes: session.estimate,
@@ -121,7 +132,7 @@ export function resolveWorkoutSession(
   programs: readonly CustomProgram[],
   catalog: readonly Exercise[] = CATALOG
 ): ResolvedWorkoutSession | null {
-  if (programId === PRESET_PROGRAM_ID) return resolvePresetSession(sessionId);
+  if (isPresetProgramId(programId)) return resolvePresetSession(programId, sessionId);
   const program = programs.find((candidate) => candidate.id === programId);
   if (!program) return null;
   const session = program.sessions.find((candidate) => candidate.id === sessionId);
@@ -141,14 +152,17 @@ export function resolveAppStateSession(
     return {
       programId: active.programId,
       programName: active.programName,
-      kind: active.programId === PRESET_PROGRAM_ID ? 'preset' : 'custom',
+      kind: isPresetProgramId(active.programId) ? 'preset' : 'custom',
       sessionId: active.session,
       sessionName: active.sessionName,
       exercises: active.exercises,
       estimateMinutes: estimateMinutesOf(active.exercises),
     };
   }
-  if (state.selectedProgramId !== PRESET_PROGRAM_ID) {
+  if (isPresetProgramId(state.selectedProgramId)) {
+    const preset = resolvePresetSession(state.selectedProgramId, state.selectedSession);
+    if (preset) return preset;
+  } else {
     const custom = resolveWorkoutSession(
       state.selectedProgramId,
       state.selectedProgramSessionId ?? '',
@@ -156,7 +170,11 @@ export function resolveAppStateSession(
     );
     if (custom) return custom;
   }
-  return resolvePresetSession(state.selectedSession) ?? resolvePresetSession('A')!;
+  const fallback = PRESET_PROGRAMS[0].sessions[0];
+  return (
+    resolvePresetSession(PRESET_PROGRAM_ID, fallback.id) ??
+    resolvePresetSession(PRESET_PROGRAM_ID, 'A')!
+  );
 }
 
 /** Préfixe « Séance » devant un nom de séance personnalisée s'il n'y est pas déjà. */
@@ -169,38 +187,38 @@ export function sessionTitleFromName(sessionName: string): string {
 export function logSessionTitle(
   log: Pick<WorkoutLog, 'programId' | 'session' | 'sessionName'>
 ): string {
-  if (log.programId === PRESET_PROGRAM_ID) {
+  if (isPresetProgramId(log.programId)) {
     return log.sessionName.trim() || `Séance ${log.session}`;
   }
   return sessionTitleFromName(log.sessionName || log.session);
 }
 
-/** Libellé d'historique : « Séance A » pour le prédéfini, « Séance X · Programme » sinon. */
+/** Libellé d'historique : titre seul pour un prédéfini, « Séance X · Programme » sinon. */
 export function logSessionHistoryLabel(
   log: Pick<WorkoutLog, 'programId' | 'programName' | 'session' | 'sessionName'>
 ): string {
   const title = logSessionTitle(log);
-  if (log.programId === PRESET_PROGRAM_ID) return title;
+  if (isPresetProgramId(log.programId)) return title;
   return `${title} · ${log.programName}`;
 }
 
 /**
- * Séance suivante logique : alternance A/B pour le prédéfini, séance suivante
- * (cyclique) du programme personnalisé ; repli sur Séance A si le programme a
- * disparu de l'état local.
+ * Séance suivante logique : cycle des séances du programme prédéfini, séance
+ * suivante (cyclique) du programme personnalisé ; repli sur Push A si le
+ * programme a disparu de l'état local.
  */
 export function suggestNextSession(
   log: Pick<WorkoutLog, 'programId' | 'session'>,
   programs: readonly CustomProgram[]
 ): WorkoutSuggestion {
-  if (log.programId === PRESET_PROGRAM_ID) {
-    const next: SessionId = log.session === 'A' ? 'B' : 'A';
-    const session = PROGRAM[next];
+  if (isPresetProgramId(log.programId)) {
+    const next = nextPresetSessionIdFor(log.programId, log.session);
+    const session = presetSession(log.programId, next);
     return {
-      programId: PRESET_PROGRAM_ID,
+      programId: log.programId,
       sessionId: next,
-      sessionName: session.title,
-      label: session.title,
+      sessionName: session?.title ?? `Séance ${next}`,
+      label: session?.title ?? `Séance ${next}`,
     };
   }
   const program = programs.find((candidate) => candidate.id === log.programId);
@@ -215,12 +233,13 @@ export function suggestNextSession(
       label: sessionTitleFromName(next.name),
     };
   }
-  const fallback = PROGRAM.A;
+  const fallback = PRESET_PROGRAMS[0];
+  const first = fallback.sessions[0];
   return {
-    programId: PRESET_PROGRAM_ID,
-    sessionId: 'A',
-    sessionName: fallback.title,
-    label: fallback.title,
+    programId: fallback.id,
+    sessionId: first.id,
+    sessionName: first.title,
+    label: first.title,
   };
 }
 
@@ -230,16 +249,17 @@ export function selectionForActive(active: Pick<ActiveWorkout, 'programId' | 'se
   selectedProgramSessionId: string | null;
   selectedSession: SessionId;
 } {
-  if (active.programId === PRESET_PROGRAM_ID && isPresetSessionId(active.session)) {
+  if (isPresetProgramId(active.programId) && isPresetSessionId(active.programId, active.session)) {
     return {
-      selectedProgramId: PRESET_PROGRAM_ID,
+      selectedProgramId: active.programId,
       selectedProgramSessionId: null,
       selectedSession: active.session,
     };
   }
+  const fallback = PRESET_PROGRAMS[0];
   return {
     selectedProgramId: active.programId,
     selectedProgramSessionId: active.session,
-    selectedSession: SESSION_IDS[0],
+    selectedSession: fallback.sessions[0].id,
   };
 }

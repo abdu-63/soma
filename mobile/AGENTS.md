@@ -1,6 +1,6 @@
 # Instructions pour les Agents IA — Soma Mobile
 
-**Soma** : application mobile personnelle de musculation (programme full body A/B, suivi de séances). Pas de publication App Store : distribution via Expo Go puis dev build sur appareils personnels.
+**Soma** : application mobile personnelle de musculation (programmes prédéfinis Push / Pull maison à 4 séances et PPL salle à 6 séances, programmes personnalisés, suivi de séances). Pas de publication App Store : distribution via Expo Go puis dev build sur appareils personnels.
 
 ## Stack
 
@@ -35,7 +35,7 @@ npm start            # Expo (Expo Go)
 
 - CI GitHub Actions : `.github/workflows/mobile-ci.yml` (Node 22, `npm ci`, typecheck, lint, format:check, tests ; sans secret ni déploiement).
 - Tests e2e Maestro : `mobile/.maestro/flows/` (dev build iOS, `appId: fr.soma.app`) ; commandes et prérequis dans `README.md`. Les agents ne lancent ni build ni installation ; ne pas installer Maestro sans accord.
-- Parité PWA : checklist dans `PARITY.md` (20 illustrations, écarts connus).
+- Parité PWA : checklist dans `PARITY.md` (43 illustrations RepDB Push / Pull + 64 PPL salle + 12 ajouts + 20 historiques, écarts connus).
 
 ## Documentation
 

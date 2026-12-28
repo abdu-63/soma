@@ -289,8 +289,8 @@ describe('Réglages des rappels (écran Progrès)', () => {
     expect(stateStore.getState().reminders.sessionId).toBeNull();
 
     await fireEvent.press(screen.getByTestId('reminder-program-full-body-maison'));
-    expect(screen.getByLabelText('Séance A')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Séance Séance A')).toBeNull();
+    expect(screen.getByLabelText('Séance Push A')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Séance Séance Push A')).toBeNull();
   });
 
   it('affiche un encart quand les rappels sont activés sans permission et permet d’autoriser', async () => {

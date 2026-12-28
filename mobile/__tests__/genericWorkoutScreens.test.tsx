@@ -393,7 +393,7 @@ describe('lecteur générique avec séance personnalisée', () => {
       </ThemeProvider>
     );
 
-    expect(screen.getByTestId('week-count')).toHaveTextContent('2 / 3 séances');
+    expect(screen.getByTestId('week-count')).toHaveTextContent('2 / 4 séances');
     expect(screen.getByLabelText('Séances : 2')).toBeOnTheScreen();
     expect(screen.getByLabelText('Séries : 35')).toBeOnTheScreen();
     expect(screen.getByLabelText('Temps : 45 min')).toBeOnTheScreen();

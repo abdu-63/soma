@@ -1,5 +1,6 @@
+import { isPresetSessionFor } from './presets';
 import type { CustomProgram, ReminderSettings } from './types';
-import { PRESET_PROGRAM_ID } from './types';
+import { isPresetProgramId } from './types';
 
 /** Jours ISO : 0 = lundi … 6 = dimanche (ordre de la semaine française). */
 export const REMINDER_DAY_LABELS = [
@@ -112,11 +113,10 @@ export function reconcileReminderTarget(
   if (reminders.programId === null) {
     return reminders.sessionId === null ? reminders : { ...reminders, sessionId: null };
   }
-  if (reminders.programId === PRESET_PROGRAM_ID) {
+  if (isPresetProgramId(reminders.programId)) {
     if (
       reminders.sessionId === null ||
-      reminders.sessionId === 'A' ||
-      reminders.sessionId === 'B'
+      isPresetSessionFor(reminders.programId, reminders.sessionId)
     ) {
       return reminders;
     }
@@ -154,7 +154,7 @@ export function normalizeReminderSettings(
   const programId = isNonEmptyId(source.programId) ? source.programId.trim() : null;
   let sessionId = isNonEmptyId(source.sessionId) ? source.sessionId.trim() : null;
   if (programId === null) sessionId = null;
-  else if (programId === PRESET_PROGRAM_ID && sessionId !== 'A' && sessionId !== 'B') {
+  else if (isPresetProgramId(programId) && !isPresetSessionFor(programId, sessionId)) {
     sessionId = null;
   }
   const candidate: ReminderSettings = {
@@ -198,8 +198,8 @@ export function validateReminderSettings(
   let sessionId = input.sessionId === null ? null : input.sessionId.trim();
   if (programId === null) {
     sessionId = null;
-  } else if (programId === PRESET_PROGRAM_ID) {
-    if (sessionId !== null && sessionId !== 'A' && sessionId !== 'B') {
+  } else if (isPresetProgramId(programId)) {
+    if (sessionId !== null && !isPresetSessionFor(programId, sessionId)) {
       return { ok: false, error: REMINDER_ERRORS.invalidSession };
     }
   } else if (programs) {

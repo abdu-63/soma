@@ -82,8 +82,8 @@ describe('service de planification des rappels locaux', () => {
       identifier: `soma-reminder-${Date.UTC(2027, 0, 4, 17, 30)}`,
       date: Date.UTC(2027, 0, 4, 17, 30),
       content: {
-        title: "C'est l'heure de ta séance A",
-        body: "« Full body maison » t'attend : 10 exercices · ~45 min. Ouvre Soma pour t'entraîner.",
+        title: "C'est l'heure de ta séance Push A",
+        body: "« Push / Pull maison » t'attend : 7 exercices · ~40 min. Ouvre Soma pour t'entraîner.",
         data: {
           kind: 'soma-reminder',
           url: 'soma://player?programId=full-body-maison&session=A',

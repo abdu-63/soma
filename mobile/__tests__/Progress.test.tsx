@@ -123,7 +123,7 @@ describe('ProgresScreen', () => {
 
     await renderProgress();
 
-    expect(screen.getByTestId('week-count')).toHaveTextContent('10 / 3 séances');
+    expect(screen.getByTestId('week-count')).toHaveTextContent('10 / 4 séances');
     expect(screen.getByText('Semaine bouclée.')).toBeOnTheScreen();
     expect(screen.getByLabelText('Séances : 10')).toBeOnTheScreen();
     expect(screen.getByLabelText('Séries : 300')).toBeOnTheScreen();

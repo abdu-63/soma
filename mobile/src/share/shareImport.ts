@@ -1,7 +1,7 @@
 import {
   MAX_PROGRAM_NAME_LENGTH,
   MAX_USER_PROGRAMS,
-  PRESET_PROGRAM_NAME,
+  PRESET_PROGRAMS,
   PROGRAM_ERRORS,
   customProgramSchema,
 } from '@/domain';
@@ -34,7 +34,7 @@ export function uniqueImportedProgramName(
   sourceName: string,
   programs: readonly CustomProgram[]
 ): string {
-  const taken = new Set<string>([PRESET_PROGRAM_NAME.trim().toLowerCase()]);
+  const taken = new Set<string>(PRESET_PROGRAMS.map((preset) => preset.name.trim().toLowerCase()));
   for (const program of programs) {
     taken.add(program.name.trim().toLowerCase());
   }

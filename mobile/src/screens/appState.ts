@@ -10,6 +10,8 @@ import {
   deleteSession as deleteSessionOperation,
   duplicateProgram as duplicateProgramOperation,
   duplicateSession as duplicateSessionOperation,
+  isPresetProgramId,
+  isPresetSessionFor,
   moveProgram as moveProgramOperation,
   moveSession as moveSessionOperation,
   moveSessionExercise as moveSessionExerciseOperation,
@@ -47,9 +49,13 @@ export function useAppState(): AppState {
 export function selectSession(session: SessionId): void {
   stateStore.setState((current) => {
     if (current.active) return current;
+    const programId = isPresetProgramId(current.selectedProgramId)
+      ? current.selectedProgramId
+      : PRESET_PROGRAM_ID;
+    if (!isPresetSessionFor(programId, session)) return current;
     if (
       current.selectedSession === session &&
-      current.selectedProgramId === PRESET_PROGRAM_ID &&
+      current.selectedProgramId === programId &&
       current.selectedProgramSessionId === null
     ) {
       return current;
@@ -57,7 +63,7 @@ export function selectSession(session: SessionId): void {
     return {
       ...current,
       selectedSession: session,
-      selectedProgramId: PRESET_PROGRAM_ID,
+      selectedProgramId: programId,
       selectedProgramSessionId: null,
     };
   });
@@ -103,11 +109,25 @@ export function selectProgramSession(programId: string, sessionId: string): Prog
   if (current.active) {
     return { ok: false, error: PROGRAM_ERRORS.activeWorkoutLocked };
   }
-  if (programId === PRESET_PROGRAM_ID) {
-    if (sessionId !== 'A' && sessionId !== 'B') {
+  if (isPresetProgramId(programId)) {
+    if (!isPresetSessionFor(programId, sessionId)) {
       return { ok: false, error: PROGRAM_ERRORS.sessionNotFound };
     }
-    selectSession(sessionId);
+    stateStore.setState((latest) => {
+      if (
+        latest.selectedProgramId === programId &&
+        latest.selectedProgramSessionId === null &&
+        latest.selectedSession === sessionId
+      ) {
+        return latest;
+      }
+      return {
+        ...latest,
+        selectedProgramId: programId,
+        selectedProgramSessionId: null,
+        selectedSession: sessionId,
+      };
+    });
     return { ok: true, programs: current.programs };
   }
   const program = current.programs.find((candidate) => candidate.id === programId);
@@ -141,6 +161,9 @@ export function clearProgramSelection(): void {
       ...current,
       selectedProgramId: PRESET_PROGRAM_ID,
       selectedProgramSessionId: null,
+      selectedSession: isPresetSessionFor(PRESET_PROGRAM_ID, current.selectedSession)
+        ? current.selectedSession
+        : 'A',
     };
   });
 }

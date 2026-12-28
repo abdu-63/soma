@@ -7,7 +7,13 @@ import {
   sessionFinished,
   timedTargetSec,
 } from './helpers';
-import { PROGRAM } from './program';
+import { LEGACY_PROGRAM } from './legacyProgram';
+import {
+  isPresetSessionFor,
+  presetProgramIdForSession,
+  presetProgramName,
+  presetSession,
+} from './presets';
 import { reconcileProgramSelection } from './programs';
 import {
   defaultReminderSettings,
@@ -28,14 +34,16 @@ import {
   PRESET_PROGRAM_ID,
   PRESET_PROGRAM_NAME,
   SCHEMA_VERSION,
+  isPresetProgramId,
 } from './types';
-import { isPresetSessionId, resolvePresetSession, resolveWorkoutSession } from './workout';
+import { resolvePresetSession, resolveWorkoutSession } from './workout';
 import type {
   ActiveWorkout,
   AppState,
   CustomProgram,
   Exercise,
   HoldState,
+  PresetProgramId,
   ReminderSettings,
   RestState,
   SessionId,
@@ -60,7 +68,7 @@ function isNonNegativeInteger(value: unknown): value is number {
 }
 
 function isSessionId(value: unknown): value is SessionId {
-  return value === 'A' || value === 'B';
+  return presetProgramIdForSession(value) !== null;
 }
 
 /**
@@ -91,13 +99,15 @@ export function defaultAppState(): AppState {
 }
 
 function presetLogMetadata(
+  programId: PresetProgramId,
   session: SessionId
 ): Pick<WorkoutLog, 'programId' | 'programName' | 'session' | 'sessionName'> {
+  const preset = presetSession(programId, session);
   return {
-    programId: PRESET_PROGRAM_ID,
-    programName: PRESET_PROGRAM_NAME,
+    programId,
+    programName: presetProgramName(programId) ?? '',
     session,
-    sessionName: PROGRAM[session].title,
+    sessionName: preset?.title ?? `Séance ${session}`,
   };
 }
 
@@ -105,11 +115,15 @@ function resolveLogMetadata(
   raw: Record<string, unknown>,
   programs: readonly CustomProgram[]
 ): Pick<WorkoutLog, 'programId' | 'programName' | 'session' | 'sessionName'> | null {
-  if (
-    (raw.programId === undefined || raw.programId === PRESET_PROGRAM_ID) &&
-    isSessionId(raw.session)
-  ) {
-    return presetLogMetadata(raw.session);
+  if (raw.programId === undefined || isPresetProgramId(raw.programId)) {
+    const programId =
+      raw.programId === undefined
+        ? presetProgramIdForSession(raw.session)
+        : isPresetSessionFor(raw.programId, raw.session)
+          ? raw.programId
+          : null;
+    if (programId && isSessionId(raw.session)) return presetLogMetadata(programId, raw.session);
+    if (isPresetProgramId(raw.programId)) return null;
   }
   if (
     isNonEmptyString(raw.programId) &&
@@ -141,6 +155,9 @@ function resolveLogMetadata(
 function normalizeLegacyLog(raw: unknown): WorkoutLog | null {
   if (!isRecord(raw)) return null;
   if (!isSessionId(raw.session)) return null;
+  const legacyProgramId = presetProgramIdForSession(raw.session);
+  const legacySession = legacyProgramId ? presetSession(legacyProgramId, raw.session) : null;
+  if (!legacyProgramId || !legacySession) return null;
   const finishedAt = raw.finishedAt;
   if (typeof finishedAt !== 'number' || !Number.isFinite(finishedAt)) return null;
   if (Number.isNaN(new Date(finishedAt).getTime())) return null;
@@ -156,10 +173,9 @@ function normalizeLegacyLog(raw: unknown): WorkoutLog | null {
   // comme corrompus pour respecter le schéma entier et ne pas fausser les statistiques.
   if (!isNonNegativeInteger(setsDone) || !isNonNegativeInteger(setsTotal)) return null;
 
-  const session = PROGRAM[raw.session];
   const exercisesTotal = isNonNegativeInteger(raw.exercisesTotal)
     ? raw.exercisesTotal
-    : session.exercises.length;
+    : legacySession.exercises.length;
   const exercisesDone = isNonNegativeInteger(raw.exercisesDone)
     ? Math.min(raw.exercisesDone, exercisesTotal)
     : 0;
@@ -171,7 +187,7 @@ function normalizeLegacyLog(raw: unknown): WorkoutLog | null {
       : Math.max(0, finishedAt - Math.round(durationSec * 1000));
   const candidate: WorkoutLog = {
     id: isNonEmptyString(raw.id) ? raw.id : `s${finishedAt}`,
-    ...presetLogMetadata(raw.session),
+    ...presetLogMetadata(legacyProgramId, raw.session),
     startedAt,
     finishedAt,
     durationSec,
@@ -220,7 +236,7 @@ function normalizeExerciseSnapshot(raw: unknown): Exercise[] | null {
 }
 
 function programNameOf(programs: readonly CustomProgram[], programId: string): string | null {
-  if (programId === PRESET_PROGRAM_ID) return PRESET_PROGRAM_NAME;
+  if (isPresetProgramId(programId)) return presetProgramName(programId);
   return programs.find((program) => program.id === programId)?.name ?? null;
 }
 
@@ -229,9 +245,9 @@ function sessionNameOf(
   programId: string,
   sessionId: string
 ): string | null {
-  if (programId === PRESET_PROGRAM_ID) {
-    const preset = resolvePresetSession(sessionId);
-    return preset ? preset.sessionName : null;
+  if (isPresetProgramId(programId)) {
+    const preset = presetSession(programId, sessionId);
+    return preset ? preset.title : null;
   }
   const program = programs.find((candidate) => candidate.id === programId);
   return program?.sessions.find((session) => session.id === sessionId)?.name ?? null;
@@ -252,7 +268,9 @@ function resolveActiveBase(
   const snapshot = normalizeExerciseSnapshot(raw.exercises);
   if (snapshot) {
     if (!isNonEmptyString(raw.programId) || !isNonEmptyString(raw.session)) return null;
-    if (raw.programId === PRESET_PROGRAM_ID && !isPresetSessionId(raw.session)) return null;
+    if (isPresetProgramId(raw.programId) && !isPresetSessionFor(raw.programId, raw.session)) {
+      return null;
+    }
     const programName = (
       isNonEmptyString(raw.programName) ? raw.programName : programNameOf(programs, raw.programId)
     )?.trim();
@@ -271,9 +289,11 @@ function resolveActiveBase(
     };
   }
   if (raw.exercises !== undefined) return null;
-  // Legacy `fullbody.v1` et v2 : séance active A/B sans snapshot.
+  // Legacy `fullbody.v1` et v2 : séance active sans snapshot ; l'identifiant de
+  // séance détermine le programme prédéfini (A–D pour Push / Pull, ids PPL sinon).
   if (!isSessionId(raw.session)) return null;
-  const resolved = resolvePresetSession(raw.session);
+  const programId = presetProgramIdForSession(raw.session);
+  const resolved = programId ? resolvePresetSession(programId, raw.session) : null;
   if (!resolved) return null;
   return {
     programId: resolved.programId,
@@ -284,14 +304,24 @@ function resolveActiveBase(
   };
 }
 
-export function normalizeActiveWorkout(
-  raw: unknown,
-  now: number = Date.now(),
-  programs: readonly CustomProgram[] = []
+function legacyActiveBase(raw: Record<string, unknown>): ActiveBase | null {
+  if (raw.exercises !== undefined) return null;
+  if (raw.session !== 'A' && raw.session !== 'B') return null;
+  const legacy = LEGACY_PROGRAM[raw.session];
+  return {
+    programId: PRESET_PROGRAM_ID,
+    programName: PRESET_PROGRAM_NAME,
+    session: raw.session,
+    sessionName: legacy.title,
+    exercises: legacy.exercises.map((exercise) => ({ ...exercise })),
+  };
+}
+
+function buildActiveWorkout(
+  base: ActiveBase,
+  raw: Record<string, unknown>,
+  now: number
 ): ActiveWorkout | null {
-  if (!isRecord(raw)) return null;
-  const base = resolveActiveBase(raw, programs);
-  if (!base) return null;
   if (!Array.isArray(raw.done) || raw.done.length < 1 || raw.done.length > base.exercises.length) {
     return null;
   }
@@ -366,6 +396,22 @@ export function normalizeActiveWorkout(
   };
 }
 
+export function normalizeActiveWorkout(
+  raw: unknown,
+  now: number = Date.now(),
+  programs: readonly CustomProgram[] = []
+): ActiveWorkout | null {
+  if (!isRecord(raw)) return null;
+  const base = resolveActiveBase(raw, programs);
+  if (base) {
+    const active = buildActiveWorkout(base, raw, now);
+    if (active) return active;
+  }
+  // Ancienne séance active A/B du programme remplacé : conservée avec ses exercices d'origine.
+  const legacy = legacyActiveBase(raw);
+  return legacy ? buildActiveWorkout(legacy, raw, now) : null;
+}
+
 function normalizeSettings(raw: unknown): Settings {
   const source = isRecord(raw) ? raw : {};
   return {
@@ -398,12 +444,11 @@ function resolveProgramSelection(
   rawSessionId: unknown,
   programs: CustomProgram[]
 ): ProgramSelection {
-  if (
-    typeof rawProgramId !== 'string' ||
-    rawProgramId.length === 0 ||
-    rawProgramId === PRESET_PROGRAM_ID
-  ) {
+  if (typeof rawProgramId !== 'string' || rawProgramId.length === 0) {
     return { selectedProgramId: PRESET_PROGRAM_ID, selectedProgramSessionId: null };
+  }
+  if (isPresetProgramId(rawProgramId)) {
+    return { selectedProgramId: rawProgramId, selectedProgramSessionId: null };
   }
   const sessionId =
     typeof rawSessionId === 'string' && rawSessionId.length > 0 ? rawSessionId : null;
@@ -411,8 +456,8 @@ function resolveProgramSelection(
 }
 
 function hasActiveTarget(active: ActiveWorkout, programs: readonly CustomProgram[]): boolean {
-  if (active.programId === PRESET_PROGRAM_ID) {
-    return isPresetSessionId(active.session);
+  if (isPresetProgramId(active.programId)) {
+    return isPresetSessionFor(active.programId, active.session);
   }
   const program = programs.find((candidate) => candidate.id === active.programId);
   return Boolean(program?.sessions.some((session) => session.id === active.session));
@@ -462,19 +507,25 @@ function finalizeState(
 
   let selection: ProgramSelection;
   if (active) {
-    if (active.programId === PRESET_PROGRAM_ID) {
+    if (isPresetProgramId(active.programId)) {
       selected = active.session as SessionId;
-      selection = { selectedProgramId: PRESET_PROGRAM_ID, selectedProgramSessionId: null };
+      selection = { selectedProgramId: active.programId, selectedProgramSessionId: null };
     } else {
-      if (!isPresetSessionId(selected)) selected = 'A';
+      if (!isSessionId(selected)) selected = nextSuggestedFromHistory(history);
       selection = {
         selectedProgramId: active.programId,
         selectedProgramSessionId: active.session,
       };
     }
   } else {
-    if (!isPresetSessionId(selected)) selected = nextSuggestedFromHistory(history);
     selection = reconcileProgramSelection(programs, selectedProgramId, selectedProgramSessionId);
+    if (isPresetProgramId(selection.selectedProgramId)) {
+      if (!isPresetSessionFor(selection.selectedProgramId, selected)) {
+        selected = nextSuggestedFromHistory(history, selection.selectedProgramId);
+      }
+    } else if (!isSessionId(selected)) {
+      selected = nextSuggestedFromHistory(history);
+    }
   }
   const normalizedReminders = normalizeReminderSettings(reminders, programs);
   const base = {
@@ -510,8 +561,14 @@ function resolveSelectedSession(
   history: WorkoutLog[]
 ): SessionId {
   if (isSessionId(rawSelected)) return rawSelected;
-  if (active && isPresetSessionId(active.session)) return active.session;
-  return nextSuggestedFromHistory(history);
+  if (
+    active &&
+    isPresetProgramId(active.programId) &&
+    isPresetSessionFor(active.programId, active.session)
+  ) {
+    return active.session;
+  }
+  return nextSuggestedFromHistory(history, PRESET_PROGRAM_ID);
 }
 
 function parseCurrentState(raw: Record<string, unknown>, now: number): AppState {
@@ -558,7 +615,7 @@ export function migrateLegacyState(raw: unknown, now: number = Date.now()): AppS
     settings,
     now,
     [],
-    PRESET_PROGRAM_ID,
+    presetProgramIdForSession(selectedSession) ?? PRESET_PROGRAM_ID,
     null
   );
 }
@@ -610,8 +667,11 @@ export function mergeImportedPrograms(
     current.selectedProgramSessionId
   );
   if (imported.active) {
-    if (imported.active.programId === PRESET_PROGRAM_ID) {
-      selection = { selectedProgramId: PRESET_PROGRAM_ID, selectedProgramSessionId: null };
+    if (isPresetProgramId(imported.active.programId)) {
+      selection = {
+        selectedProgramId: imported.active.programId,
+        selectedProgramSessionId: null,
+      };
     } else {
       const activeProgram = programs.find((program) => program.id === imported.active?.programId);
       if (

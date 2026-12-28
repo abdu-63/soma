@@ -87,8 +87,8 @@ function makeFakeSupabase(
 }
 
 const USABLE_CONTEXT: CoachContext = {
-  activeProgramName: 'Full body maison',
-  programsSummary: 'Actif : Full body maison',
+  activeProgramName: 'Push / Pull maison',
+  programsSummary: 'Actif : Push / Pull maison',
   historySummary: 'Total séances : 0',
   catalog: [{ id: 'squat', name: 'Squat', muscles: 'Quadriceps' }],
 };
@@ -636,9 +636,9 @@ describe('buildCoachContext — contexte borné sans donnée d’identité', () 
     const logs: WorkoutLog[] = Array.from({ length: 8 }, (_, index) => ({
       id: `s${index}`,
       programId: 'full-body-maison',
-      programName: 'Full body maison',
+      programName: 'Push / Pull maison',
       session: index % 2 === 0 ? 'A' : 'B',
-      sessionName: index % 2 === 0 ? 'Séance A' : 'Séance B',
+      sessionName: index % 2 === 0 ? 'Push A' : 'Pull A',
       startedAt: now - index * 86_400_000 - 3_600_000,
       finishedAt: now - index * 86_400_000,
       durationSec: 2700,
@@ -699,7 +699,7 @@ describe('buildCoachContext — contexte borné sans donnée d’identité', () 
     const context = buildCoachContext(defaultAppState(), {
       now: Date.UTC(2026, 11, 26, 12, 0, 0),
     });
-    expect(context.activeProgramName).toBe('Full body maison');
+    expect(context.activeProgramName).toBe('Push / Pull maison');
     expect(context.historySummary).toContain('Aucune séance terminée');
   });
 });

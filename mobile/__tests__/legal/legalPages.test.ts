@@ -160,7 +160,7 @@ describe('pages légales HTML publiées', () => {
     expect(mentions).toContain('Mentions légales');
     expect(mentions).toContain('À COMPLÉTER');
     expect(mentions).toContain('Vercel');
-    expect(mentions).toContain('weighttraining.guide');
+    expect(mentions).not.toContain('weighttraining.guide');
     expect(mentions).toContain('RepDB');
     expect(mentions).toContain('Exercise data by');
     expect(mentions).toContain('repdb.co');

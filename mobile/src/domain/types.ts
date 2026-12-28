@@ -1,4 +1,24 @@
-export type SessionId = 'A' | 'B';
+/** Séances du programme prédéfini « Push / Pull maison » (historique A/B/C/D). */
+export const LEGACY_SESSION_ID_VALUES = ['A', 'B', 'C', 'D'] as const;
+
+/** Séances du programme prédéfini « PPL salle » (identifiants globalement uniques). */
+export const PPL_SESSION_ID_VALUES = [
+  'push-a',
+  'pull-a',
+  'legs-a',
+  'push-b',
+  'pull-b',
+  'legs-b',
+] as const;
+
+export type LegacySessionId = (typeof LEGACY_SESSION_ID_VALUES)[number];
+export type PplSessionId = (typeof PPL_SESSION_ID_VALUES)[number];
+export type SessionId = LegacySessionId | PplSessionId;
+
+export const ALL_SESSION_ID_VALUES = [
+  ...LEGACY_SESSION_ID_VALUES,
+  ...PPL_SESSION_ID_VALUES,
+] as const;
 
 export type ThemePreference = 'auto' | 'light' | 'dark';
 
@@ -24,9 +44,13 @@ export const EQUIPMENT_TYPES = [
   'bodyweight',
   'dumbbell',
   'chair',
+  'table',
   'bench',
   'pull-up-bar',
   'resistance-band',
+  'barbell',
+  'machine',
+  'cable',
 ] as const;
 
 export type Equipment = (typeof EQUIPMENT_TYPES)[number];
@@ -46,20 +70,24 @@ export interface Exercise {
   reps: string;
   rest: number;
   tip: string;
+  /** Illustration principale (pose de départ, ou image fixe `main`). */
   img?: string;
+  /** Seconde pose pour animer un mouvement (`start` → `peak`). */
+  imgPeak?: string;
   alt: string;
 }
 
-export type ProgramExercise = Exercise & { img: string };
+export type ProgramExercise = Exercise;
 
 export interface ProgramSession<E extends Exercise = Exercise> {
   id: SessionId;
   title: string;
+  subtitle?: string;
   estimate: number;
   exercises: E[];
 }
 
-export type Program<E extends Exercise = Exercise> = Record<SessionId, ProgramSession<E>>;
+export type Program<E extends Exercise = Exercise> = Record<LegacySessionId, ProgramSession<E>>;
 
 export interface RestState {
   endsAt: number;
@@ -130,7 +158,15 @@ export interface ReminderSettings {
 }
 
 export const PRESET_PROGRAM_ID = 'full-body-maison' as const;
-export const PRESET_PROGRAM_NAME = 'Full body maison';
+export const PRESET_PROGRAM_NAME = 'Push / Pull maison';
+export const PPL_PROGRAM_ID = 'ppl-salle' as const;
+export const PPL_PROGRAM_NAME = 'PPL salle';
+export const PRESET_PROGRAM_IDS = [PRESET_PROGRAM_ID, PPL_PROGRAM_ID] as const;
+export type PresetProgramId = (typeof PRESET_PROGRAM_IDS)[number];
+
+export function isPresetProgramId(value: unknown): value is PresetProgramId {
+  return value === PRESET_PROGRAM_ID || value === PPL_PROGRAM_ID;
+}
 
 /** Bornes des programmes personnalisés (P2.2a). */
 export const MAX_PROGRAM_NAME_LENGTH = 60;

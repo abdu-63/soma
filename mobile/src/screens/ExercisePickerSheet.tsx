@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -9,11 +9,10 @@ import {
   FILTER_MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
   filterExercises,
-  getExerciseImage,
 } from '@/domain';
 import type { Equipment, Exercise, MuscleGroup } from '@/domain';
 import { useTheme } from '@/theme';
-import { AppText, Button, IconButton } from '@/ui';
+import { AppText, Button, ExerciseImage, IconButton } from '@/ui';
 
 export interface ExercisePickerSheetProps {
   visible: boolean;
@@ -94,7 +93,6 @@ function ExerciseOption({
 }: ExerciseOptionProps) {
   const { theme, accessibility } = useTheme();
   const { colors, radii } = theme;
-  const imageSource = getExerciseImage(exercise.id);
   const accessibilityLabel = disabled
     ? `${exercise.name}, ${statusLabel ?? 'déjà dans la séance'}`
     : selected
@@ -130,17 +128,12 @@ function ExerciseOption({
             borderColor: theme.highContrast ? colors.lineStrong : colors.line,
           },
         ]}>
-        {imageSource !== undefined ? (
-          <Image
-            source={imageSource}
-            style={styles.thumbImage}
-            resizeMode="contain"
-            accessible={false}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Ionicons name="barbell-outline" size={22} color={colors.text3} accessible={false} />
-        )}
+        <ExerciseImage
+          exerciseId={exercise.id}
+          alt={exercise.alt}
+          compactPlaceholder
+          style={styles.thumbImage}
+        />
       </View>
       <View style={styles.optionCopy}>
         <AppText

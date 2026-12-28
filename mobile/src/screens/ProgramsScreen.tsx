@@ -297,8 +297,8 @@ export function ProgramsScreen({
   const [deleteTarget, setDeleteTarget] = useState<ResolvedProgram | null>(null);
 
   const programs = resolvePrograms(state.programs);
-  const preset = programs[0];
-  const customPrograms = programs.slice(1);
+  const presetPrograms = programs.filter((program) => program.kind === 'preset');
+  const customPrograms = programs.filter((program) => program.kind !== 'preset');
   const canCreate = state.programs.length < MAX_USER_PROGRAMS;
   const customCount = customPrograms.length
     ? pluralize(customPrograms.length, 'programme', 'programmes')
@@ -437,12 +437,17 @@ export function ProgramsScreen({
           style={{ marginTop: spacing[12], marginHorizontal: spacing[4] }}
         />
 
-        <SectionHead title="Programme historique" />
-        <ProgramCard
-          program={preset}
-          onOpen={() => onOpenProgram?.(preset.id)}
-          onDuplicate={() => handleDuplicate(preset)}
-        />
+        <SectionHead title="Programmes prédéfinis" count={`${presetPrograms.length} programmes`} />
+        <View style={{ gap: spacing[12] }}>
+          {presetPrograms.map((program) => (
+            <ProgramCard
+              key={program.id}
+              program={program}
+              onOpen={() => onOpenProgram?.(program.id)}
+              onDuplicate={() => handleDuplicate(program)}
+            />
+          ))}
+        </View>
 
         <SectionHead title="Mes programmes" count={customCount} />
         {customPrograms.length === 0 ? (
@@ -467,7 +472,7 @@ export function ProgramsScreen({
               color="text3"
               align="center"
               style={{ marginTop: spacing[4], lineHeight: 20, maxWidth: 270 }}>
-              Crée ton premier programme ou duplique le Full body maison pour repartir de sa
+              Crée ton premier programme ou duplique un programme prédéfini pour repartir de sa
               structure.
             </AppText>
             <Button

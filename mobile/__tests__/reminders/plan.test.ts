@@ -66,7 +66,7 @@ function stateWith(overrides: Partial<AppState> = {}): AppState {
 }
 
 describe('cible et contenu des rappels', () => {
-  it('propose A/B alternés selon l’historique et la séance suivante cyclique d’un programme personnalisé', () => {
+  it('propose le cycle des séances selon l’historique et la séance suivante cyclique d’un programme personnalisé', () => {
     expect(resolveReminderTarget(stateWith(), defaultReminderSettings())).toEqual({
       programId: PRESET_PROGRAM_ID,
       sessionId: 'A',
@@ -80,6 +80,12 @@ describe('cible et contenu des rappels', () => {
     expect(
       resolveReminderTarget(
         stateWith({ history: [log({ session: 'B', finishedAt: 10 })] }),
+        defaultReminderSettings()
+      )
+    ).toEqual({ programId: PRESET_PROGRAM_ID, sessionId: 'C' });
+    expect(
+      resolveReminderTarget(
+        stateWith({ history: [log({ session: 'D', finishedAt: 10 })] }),
         defaultReminderSettings()
       )
     ).toEqual({ programId: PRESET_PROGRAM_ID, sessionId: 'A' });
@@ -153,8 +159,8 @@ describe('cible et contenu des rappels', () => {
   });
 
   it('construit un titre/corps français clair et des deep links valides', () => {
-    expect(reminderTitleForSession(PRESET_PROGRAM_ID, 'A', 'Séance A')).toBe(
-      "C'est l'heure de ta séance A"
+    expect(reminderTitleForSession(PRESET_PROGRAM_ID, 'A', 'Push A')).toBe(
+      "C'est l'heure de ta séance Push A"
     );
     expect(reminderTitleForSession('prog-1', 'session-1', 'Haut du corps')).toBe(
       "C'est l'heure de ta séance Haut du corps"
@@ -162,8 +168,8 @@ describe('cible et contenu des rappels', () => {
     expect(reminderTitleForSession('prog-1', 'session-1', 'Séance Haut')).toBe(
       "C'est l'heure de ta séance Haut"
     );
-    expect(reminderBodyForSession('Full body maison', 10, 45)).toBe(
-      "« Full body maison » t'attend : 10 exercices · ~45 min. Ouvre Soma pour t'entraîner."
+    expect(reminderBodyForSession('Push / Pull maison', 7, 40)).toBe(
+      "« Push / Pull maison » t'attend : 7 exercices · ~40 min. Ouvre Soma pour t'entraîner."
     );
     expect(reminderBodyForSession('Maison', 0, 0)).toContain('séance à compléter');
 
@@ -216,8 +222,8 @@ describe('plan de notifications locales', () => {
       identifier: `soma-reminder-${Date.UTC(2027, 0, 4, 17, 30)}`,
       date: Date.UTC(2027, 0, 4, 17, 30),
       content: {
-        title: "C'est l'heure de ta séance A",
-        body: expect.stringContaining('Full body maison'),
+        title: "C'est l'heure de ta séance Push A",
+        body: expect.stringContaining('Push / Pull maison'),
         data: {
           kind: 'soma-reminder',
           url: 'soma://player?programId=full-body-maison&session=A',

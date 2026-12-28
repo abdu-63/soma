@@ -2,7 +2,7 @@ appId: fr.soma.app
 ---
 - launchApp:
     clearState: true
-- assertVisible: 'Séance A'
+- assertVisible: 'Push A'
 - tapOn:
     id: 'tab-progress'
 - assertVisible: 'Cette semaine'

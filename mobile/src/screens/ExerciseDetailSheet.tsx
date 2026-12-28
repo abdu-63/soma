@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { getExerciseImage } from '@/domain';
 import type { ActiveWorkout, Exercise } from '@/domain';
 import { useTheme } from '@/theme';
-import { AppText, BottomSheet, Button } from '@/ui';
+import { AppText, BottomSheet, Button, ExerciseImage } from '@/ui';
 
 export interface ExerciseDetailSheetProps {
   visible: boolean;
@@ -72,7 +71,6 @@ export function ExerciseDetailSheet({
   const shownIndex = shown.index;
   const shownTotal = shown.total;
   const mediaHeight = Math.min(Math.max(windowHeight * 0.36, 200), 330);
-  const imageSource = getExerciseImage(shownExercise.id);
   const canGo =
     active !== null &&
     active.session === shownSession &&
@@ -104,19 +102,7 @@ export function ExerciseDetailSheet({
             borderColor: theme.highContrast ? colors.lineStrong : colors.line,
           },
         ]}>
-        {imageSource !== undefined ? (
-          <Image
-            source={imageSource}
-            style={styles.image}
-            resizeMode="contain"
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={shownExercise.alt}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Ionicons name="barbell-outline" size={64} color={colors.text3} accessible={false} />
-        )}
+        <ExerciseImage exerciseId={shownExercise.id} alt={shownExercise.alt} style={styles.image} />
       </View>
 
       <View style={{ paddingTop: spacing[18], paddingHorizontal: spacing[4] }}>

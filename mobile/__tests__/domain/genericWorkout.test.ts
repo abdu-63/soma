@@ -60,7 +60,7 @@ function stateWithProgram(program = makeProgram()): AppState {
 }
 
 describe('résolution générique des séances', () => {
-  it('résout les séances prédéfinies A/B et une séance personnalisée avec le catalogue', () => {
+  it('résout les séances prédéfinies Push / Pull et une séance personnalisée avec le catalogue', () => {
     const program = makeProgram();
     const presetA = resolveWorkoutSession(PRESET_PROGRAM_ID, 'A', [program]);
     expect(presetA).toMatchObject({
@@ -68,10 +68,18 @@ describe('résolution générique des séances', () => {
       programName: PRESET_PROGRAM_NAME,
       kind: 'preset',
       sessionId: 'A',
-      sessionName: 'Séance A',
-      estimateMinutes: 45,
+      sessionName: 'Push A',
+      estimateMinutes: 40,
     });
-    expect(presetA?.exercises).toHaveLength(10);
+    expect(presetA?.exercises).toHaveLength(7);
+    expect(resolveWorkoutSession(PRESET_PROGRAM_ID, 'C', [program])).toMatchObject({
+      sessionId: 'C',
+      sessionName: 'Push B',
+    });
+    expect(resolveWorkoutSession(PRESET_PROGRAM_ID, 'D', [program])).toMatchObject({
+      sessionId: 'D',
+      sessionName: 'Pull B',
+    });
 
     const custom = resolveWorkoutSession(program.id, 'session-1', [program]);
     expect(custom).toMatchObject({
@@ -88,7 +96,6 @@ describe('résolution générique des séances', () => {
       sets: 2,
       reps: '8-12',
       rest: 45,
-      muscles: PROGRAM.A.exercises[0].muscles,
     });
     expect(custom?.exercises[1]).toMatchObject({
       id: 'gainage',
@@ -106,7 +113,7 @@ describe('résolution générique des séances', () => {
     expect(custom?.exercises[2].tip.length).toBeGreaterThan(0);
     expect(resolveWorkoutSession(program.id, 'absente', [program])).toBeNull();
     expect(resolveWorkoutSession('inconnu', 'session-1', [program])).toBeNull();
-    expect(resolveWorkoutSession(PRESET_PROGRAM_ID, 'C', [program])).toBeNull();
+    expect(resolveWorkoutSession(PRESET_PROGRAM_ID, 'Z', [program])).toBeNull();
   });
 
   it('formate les libellés et suggère la séance suivante pour chaque type de programme', () => {
@@ -127,13 +134,19 @@ describe('résolution générique des séances', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'A',
-      sessionName: 'Séance A',
+      sessionName: 'Push A',
     };
-    expect(logSessionHistoryLabel(presetLog)).toBe('Séance A');
+    expect(logSessionHistoryLabel(presetLog)).toBe('Push A');
     expect(suggestNextSession(presetLog, [makeProgram()])).toMatchObject({
       programId: PRESET_PROGRAM_ID,
       sessionId: 'B',
-      label: 'Séance B',
+      label: 'Pull A',
+    });
+    expect(
+      suggestNextSession({ programId: PRESET_PROGRAM_ID, session: 'B' }, [makeProgram()])
+    ).toMatchObject({
+      sessionId: 'C',
+      label: 'Push B',
     });
 
     const program = makeProgram();
@@ -155,7 +168,7 @@ describe('résolution générique des séances', () => {
     expect(suggestNextSession({ programId: 'disparu', session: 'x' }, [program])).toMatchObject({
       programId: PRESET_PROGRAM_ID,
       sessionId: 'A',
-      label: 'Séance A',
+      label: 'Push A',
     });
   });
 });
@@ -200,7 +213,7 @@ describe('migration et persistance du modèle générique', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'A',
-      sessionName: 'Séance A',
+      sessionName: 'Push A',
     });
     expect(parsed.active?.exercises).toEqual(PROGRAM.A.exercises);
     expect(parsed.history[0]).toMatchObject({
@@ -208,7 +221,7 @@ describe('migration et persistance du modèle générique', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'B',
-      sessionName: 'Séance B',
+      sessionName: 'Pull A',
     });
     expect(appStateSchema.safeParse(parsed).success).toBe(true);
   });
@@ -249,7 +262,7 @@ describe('migration et persistance du modèle générique', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'A',
-      sessionName: 'Séance A',
+      sessionName: 'Push A',
     });
     expect(appStateSchema.safeParse(parsed).success).toBe(true);
   });
@@ -283,7 +296,7 @@ describe('migration et persistance du modèle générique', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'B',
-      sessionName: 'Séance B',
+      sessionName: 'Pull A',
     });
     expect(parsed.active?.exercises).toEqual(PROGRAM.B.exercises);
     expect(parsed.selectedSession).toBe('B');

@@ -1,4 +1,4 @@
-import { CATALOG, PRESET_PROGRAM_ID, findResolvedProgram } from '@/domain';
+import { CATALOG, PRESET_PROGRAM_ID, PRESET_PROGRAMS, findResolvedProgram } from '@/domain';
 import type { AppState, Exercise, WorkoutLog } from '@/domain';
 
 import { COACH_CONTEXT_LIMITS, type CoachCatalogEntry, type CoachContext } from './types';
@@ -37,15 +37,21 @@ function buildProgramsSummary(state: AppState, activeName: string): string {
       .join(', ');
     activeLines.push(`- ${sessionName} : ${exercises.length > 0 ? exercises : 'vide'}`);
   }
-  const others = state.programs
-    .filter((program) => program.id !== active?.id)
-    .slice(0, COACH_CONTEXT_LIMITS.otherPrograms)
-    .map(
-      (program) =>
-        `${cleanInline(program.name).slice(0, 60)} (${program.sessions.length} séance${
-          program.sessions.length > 1 ? 's' : ''
-        })`
-    );
+  const otherPresets = PRESET_PROGRAMS.filter((preset) => preset.id !== active?.id).map(
+    (preset) => `${cleanInline(preset.name).slice(0, 60)} (${preset.sessions.length} séances)`
+  );
+  const others = [
+    ...otherPresets,
+    ...state.programs
+      .filter((program) => program.id !== active?.id)
+      .slice(0, COACH_CONTEXT_LIMITS.otherPrograms)
+      .map(
+        (program) =>
+          `${cleanInline(program.name).slice(0, 60)} (${program.sessions.length} séance${
+            program.sessions.length > 1 ? 's' : ''
+          })`
+      ),
+  ].slice(0, COACH_CONTEXT_LIMITS.otherPrograms);
   if (others.length > 0) {
     activeLines.push(`Autres programmes : ${others.join(', ')}`);
   }

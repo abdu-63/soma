@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Soma — Carnet d’entraînement</title>
-  <meta name="description" content="Programme full body maison en deux séances alternées : 20 exercices ciblant les différents faisceaux musculaires, abdos hauts, bas et obliques, pectoraux, dos, bras, fessiers et mollets.">
+  <meta name="description" content="Deux programmes de musculation : Push / Pull maison en quatre séances, et PPL salle (Push, Pull, Legs) en 3 ou 6 jours. Suivi des séries, temps de repos et progrès.">
   <meta name="theme-color" content="#F3F2EE" id="metaTheme">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,7 +23,7 @@
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -48,7 +48,7 @@
   <div class="app" id="app">
     <header class="top">
       <div class="top-copy">
-        <p class="eyebrow" id="headerEyebrow">Programme maison</p>
+        <p class="eyebrow" id="headerEyebrow">Programme Push / Pull maison</p>
         <h1 class="page-title" id="pageTitle">Soma</h1>
       </div>
       <div class="top-mark" aria-hidden="true">
@@ -59,29 +59,22 @@
     <main id="main" tabindex="-1">
       <!-- ───────────── Séances ───────────── -->
       <section class="view" id="view-sessions" aria-label="Séances">
+        <div class="mini-seg program-switch" id="programSeg" role="group" aria-label="Choisir un programme"></div>
         <div id="hero"></div>
 
         <div class="seg-wrap">
           <div class="segmented" id="sessionSeg" role="tablist" aria-label="Choisir une séance">
             <span class="seg-pill" id="segPill" aria-hidden="true"></span>
-            <button class="seg-btn" type="button" role="tab" id="segA" data-session="A" aria-selected="true" aria-controls="exerciseList" tabindex="0">
-              <span class="seg-title">Séance A</span>
-              <span class="seg-sub">10 exercices</span>
-            </button>
-            <button class="seg-btn" type="button" role="tab" id="segB" data-session="B" aria-selected="false" aria-controls="exerciseList" tabindex="-1">
-              <span class="seg-title">Séance B</span>
-              <span class="seg-sub">10 exercices</span>
-            </button>
           </div>
-          <p class="seg-note">3 séances par semaine, en alternant A et B · repos 60–90 s</p>
+          <p class="seg-note" id="segNote"></p>
         </div>
 
         <div class="list-head">
-          <h2 id="listTitle">Séance A</h2>
-          <span class="list-count" id="listCount">10 exercices · 32 séries</span>
+          <h2 id="listTitle">Push A</h2>
+          <span class="list-count" id="listCount">7 exercices · 22 séries</span>
         </div>
         <div class="exercise-list" id="exerciseList" role="tabpanel" aria-labelledby="segA"></div>
-        <p class="credit">Illustrations animées adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>.</p>
+        <p class="credit">Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">RepDB (repdb.co)</a>.</p>
       </section>
 
       <!-- ───────────── Progrès ───────────── -->
@@ -140,7 +133,10 @@
         <button type="button" class="danger-link" id="clearDataBtn">
           <svg aria-hidden="true"><use href="#i-trash"/></svg> Effacer mes données
         </button>
-        <p class="credit">Soma v20 · Tes données restent uniquement sur cet appareil. Illustrations adaptées de <a href="https://weighttraining.guide/" target="_blank" rel="noopener noreferrer">weighttraining.guide</a>. <a href="privacy.html">Confidentialité</a> · <a href="mentions-legales.html">Mentions légales</a></p>
+        <div class="section-head">
+          <h2>À propos</h2>
+        </div>
+        <p class="credit">Soma v22 · Tes données restent uniquement sur cet appareil. Illustrations et données d’exercices : Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">RepDB (repdb.co)</a>. <a href="privacy.html">Confidentialité</a> · <a href="mentions-legales.html">Mentions légales</a></p>
       </section>
     </main>
 
@@ -211,6 +207,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>

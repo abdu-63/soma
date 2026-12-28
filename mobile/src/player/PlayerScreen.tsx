@@ -3,13 +3,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
-  type ImageSourcePropType,
 } from 'react-native';
 import Animated, {
   Easing,
@@ -19,17 +17,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  countDone,
-  getExerciseImage,
-  sessionFinished,
-  timedTargetSec,
-  totalSetsOf,
-} from '@/domain';
+import { countDone, sessionFinished, timedTargetSec, totalSetsOf } from '@/domain';
 import type { AppState as AppStateData, WorkoutLog } from '@/domain';
 import { stateStore, useAppStateStore } from '@/storage';
 import { useTheme } from '@/theme';
-import { AppText, Button, ConfirmDialog, SetDots } from '@/ui';
+import { AppText, Button, ConfirmDialog, ExerciseImage, SetDots } from '@/ui';
 
 import { CompletionView } from './CompletionView';
 import {
@@ -109,11 +101,11 @@ function BarButton({
 }
 
 function MediaPanel({
-  source,
+  exerciseId,
   height,
   label,
 }: {
-  source: ImageSourcePropType | undefined;
+  exerciseId: string;
   height: number;
   label: string;
 }) {
@@ -130,19 +122,7 @@ function MediaPanel({
           borderColor: theme.highContrast ? colors.lineStrong : colors.line,
         },
       ]}>
-      {source !== undefined ? (
-        <Image
-          source={source}
-          style={styles.mediaImage}
-          resizeMode="contain"
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={label}
-          accessibilityIgnoresInvertColors
-        />
-      ) : (
-        <Ionicons name="barbell-outline" size={64} color={colors.text3} accessible={false} />
-      )}
+      <ExerciseImage exerciseId={exerciseId} alt={label} style={styles.mediaImage} />
     </View>
   );
 }
@@ -421,7 +401,6 @@ export function PlayerScreen({ onClose }: PlayerScreenProps) {
   const pct = totalSets > 0 ? (doneTotal / totalSets) * 100 : 0;
   const statusLabel = completeSetLabel(doneArr);
   const holdTargetSec = timedTargetSec(ex);
-  const imageSource = getExerciseImage(ex.id);
   const mediaHeight =
     windowHeight <= 680
       ? Math.min(190, Math.max(130, windowHeight * 0.25))
@@ -502,7 +481,7 @@ export function PlayerScreen({ onClose }: PlayerScreenProps) {
         showsVerticalScrollIndicator={false}
         testID="player-scroll">
         <Animated.View style={enterStyle}>
-          <MediaPanel source={imageSource} height={mediaHeight} label={ex.alt} />
+          <MediaPanel exerciseId={ex.id} height={mediaHeight} label={ex.alt} />
         </Animated.View>
 
         <ScrollView
@@ -514,7 +493,6 @@ export function PlayerScreen({ onClose }: PlayerScreenProps) {
           style={{ marginTop: spacing[12], flexGrow: 0 }}
           testID="player-thumbs">
           {active.exercises.map((exercise, index) => {
-            const source = getExerciseImage(exercise.id);
             const isCurrent = index === idx;
             return (
               <View
@@ -535,22 +513,12 @@ export function PlayerScreen({ onClose }: PlayerScreenProps) {
                   },
                   !isCurrent && styles.thumbDim,
                 ]}>
-                {source !== undefined ? (
-                  <Image
-                    source={source}
-                    style={styles.thumbImage}
-                    resizeMode="contain"
-                    accessible={false}
-                    accessibilityIgnoresInvertColors
-                  />
-                ) : (
-                  <Ionicons
-                    name="barbell-outline"
-                    size={24}
-                    color={colors.text3}
-                    accessible={false}
-                  />
-                )}
+                <ExerciseImage
+                  exerciseId={exercise.id}
+                  alt={exercise.alt}
+                  compactPlaceholder
+                  style={styles.thumbImage}
+                />
               </View>
             );
           })}

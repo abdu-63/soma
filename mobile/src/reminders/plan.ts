@@ -1,10 +1,12 @@
 import {
   PRESET_PROGRAM_ID,
   findResolvedProgram,
+  isPresetProgramId,
+  isPresetSessionFor,
   resolveWorkoutSession,
   suggestNextSession,
 } from '@/domain';
-import type { AppState, ReminderSettings, WorkoutLog, WorkoutTarget } from '@/domain';
+import type { AppState, ReminderSettings, SessionId, WorkoutLog, WorkoutTarget } from '@/domain';
 
 import { nextReminderOccurrences, resolveReminderTimezone } from './occurrences';
 
@@ -79,7 +81,7 @@ function targetInProgram(
 }
 
 /**
- * Cible proposée par défaut : A/B alternés selon l'historique pour le programme
+ * Cible proposée par défaut : cycle A → B → C → D → A selon l'historique pour le programme
  * prédéfini, séance suivante cyclique pour un programme personnalisé. Un
  * programme/séance explicitement choisi est prioritaire ; s'il a disparu, on
  * retombe sur la suggestion d'accueil.
@@ -106,7 +108,10 @@ export function reminderTitleForSession(
   sessionId: string,
   sessionName: string
 ): string {
-  if (programId === PRESET_PROGRAM_ID) return `C'est l'heure de ta séance ${sessionId}`;
+  if (isPresetProgramId(programId)) {
+    const label = sessionName.trim() || `Séance ${sessionId}`;
+    return `C'est l'heure de ta séance ${label}`;
+  }
   const trimmed = sessionName.trim();
   const lowerFirst = trimmed.length > 0 ? trimmed.charAt(0).toLowerCase() + trimmed.slice(1) : '';
   if (/^séance\b/i.test(trimmed)) return `C'est l'heure de ta ${lowerFirst}`;
@@ -253,16 +258,18 @@ export function applyReminderSelection(state: AppState, target: WorkoutTarget): 
   if (!resolved) return state;
   if (resolved.kind === 'preset') {
     if (
-      state.selectedProgramId === PRESET_PROGRAM_ID &&
+      state.selectedProgramId === resolved.programId &&
       state.selectedProgramSessionId === null &&
       state.selectedSession === resolved.sessionId
     ) {
       return state;
     }
-    const sessionId = resolved.sessionId === 'B' ? 'B' : 'A';
+    const sessionId: SessionId = isPresetSessionFor(resolved.programId, resolved.sessionId)
+      ? resolved.sessionId
+      : 'A';
     return {
       ...state,
-      selectedProgramId: PRESET_PROGRAM_ID,
+      selectedProgramId: resolved.programId,
       selectedProgramSessionId: null,
       selectedSession: sessionId,
     };

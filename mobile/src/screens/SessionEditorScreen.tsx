@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,10 +16,10 @@ import {
   MAX_EXERCISES_PER_SESSION,
   MAX_EXERCISE_REST_SEC,
   MAX_EXERCISE_SETS,
-  PRESET_PROGRAM_ID,
+  isPresetProgramId,
   PROGRAM_ERRORS,
   findCatalogExercise,
-  getExerciseImage,
+  hasExerciseImage,
   validateExerciseReps,
   validateExerciseRest,
   validateExerciseSets,
@@ -38,6 +37,7 @@ import {
   AppText,
   Button,
   ExitConfirmDialog,
+  ExerciseImage,
   IconButton,
   Screen,
   ScreenHeader,
@@ -279,7 +279,7 @@ function ExerciseRowCard({
   const setsNextUp = stepValue(row.sets, 1, 1, MAX_EXERCISE_SETS);
   const restNextDown = stepValue(row.rest, -15, 0, MAX_EXERCISE_REST_SEC);
   const restNextUp = stepValue(row.rest, 15, 0, MAX_EXERCISE_REST_SEC);
-  const imageSource = catalogExercise ? getExerciseImage(row.exerciseId) : undefined;
+  const imageSource = catalogExercise ? hasExerciseImage(row.exerciseId) : false;
   const summary = `${row.sets} × ${row.reps} · repos ${row.rest} s`;
 
   return (
@@ -306,9 +306,7 @@ function ExerciseRowCard({
         <View
           accessible={false}
           testID={
-            imageSource !== undefined
-              ? `editor-exercise-image-${row.id}`
-              : `editor-exercise-fallback-${row.id}`
+            imageSource ? `editor-exercise-image-${row.id}` : `editor-exercise-fallback-${row.id}`
           }
           style={[
             styles.thumb,
@@ -318,17 +316,12 @@ function ExerciseRowCard({
               borderColor: theme.highContrast ? colors.lineStrong : colors.line,
             },
           ]}>
-          {imageSource !== undefined ? (
-            <Image
-              source={imageSource}
-              style={styles.thumbImage}
-              resizeMode="contain"
-              accessible={false}
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <Ionicons name="barbell-outline" size={24} color={colors.text3} accessible={false} />
-          )}
+          <ExerciseImage
+            exerciseId={row.exerciseId}
+            alt={catalogExercise?.alt ?? ''}
+            compactPlaceholder
+            style={styles.thumbImage}
+          />
         </View>
         <View style={styles.exerciseCopy}>
           <AppText
@@ -854,7 +847,7 @@ export function SessionEditorScreen({
     else onClose?.();
   };
 
-  if (programId === PRESET_PROGRAM_ID) {
+  if (isPresetProgramId(programId)) {
     return (
       <>
         <Screen testID="screen-session-editor">
@@ -869,7 +862,7 @@ export function SessionEditorScreen({
             testID="session-editor-readonly"
             style={{ marginTop: spacing[16], alignItems: 'center' }}>
             <AppText variant="bodyStrong" align="center" style={{ fontWeight: '700' }}>
-              Le programme « Full body maison » ne peut pas être modifié.
+              Le programme « Push / Pull maison » ne peut pas être modifié.
             </AppText>
             <AppText variant="footnote" color="text3" align="center" style={{ marginTop: 6 }}>
               Duplique-le depuis sa fiche pour créer une copie personnalisable.

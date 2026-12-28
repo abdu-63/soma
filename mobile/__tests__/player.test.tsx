@@ -13,7 +13,7 @@ import {
   defaultAppState,
   parseStoredAppState,
 } from '@/domain';
-import type { ActiveWorkout, AppState, SessionId, WorkoutLog } from '@/domain';
+import type { ActiveWorkout, AppState, LegacySessionId, SessionId, WorkoutLog } from '@/domain';
 import { playerFeedback } from '@/player/feedback';
 import { hideToast } from '@/player/notices';
 import { PlayerScreen } from '@/player/PlayerScreen';
@@ -93,7 +93,7 @@ function makeActive(
   session: SessionId = 'A',
   overrides: Partial<ActiveWorkout> = {}
 ): ActiveWorkout {
-  const program = PROGRAM[session];
+  const program = PROGRAM[session as LegacySessionId];
   return {
     programId: PRESET_PROGRAM_ID,
     programName: PRESET_PROGRAM_NAME,
@@ -114,11 +114,7 @@ function stateWith(active: ActiveWorkout | null, overrides: Partial<AppState> = 
   return {
     ...defaultAppState(),
     selectedSession:
-      active &&
-      active.programId === PRESET_PROGRAM_ID &&
-      (active.session === 'A' || active.session === 'B')
-        ? active.session
-        : 'A',
+      active && ['A', 'B', 'C', 'D'].includes(active.session) ? (active.session as SessionId) : 'A',
     selectedProgramId:
       active && active.programId !== PRESET_PROGRAM_ID ? active.programId : PRESET_PROGRAM_ID,
     selectedProgramSessionId:
@@ -174,7 +170,7 @@ describe('démarrage et reprise', () => {
       </ThemeProvider>
     );
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Commencer la séance A' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Commencer Push A' }));
 
     const state = stateStore.getState();
     expect(state.active).not.toBeNull();
@@ -215,7 +211,7 @@ describe('démarrage et reprise', () => {
       </ThemeProvider>
     );
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Commencer la séance A' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Commencer Push A' }));
 
     expect(stateStore.getState().active?.session).toBe('A');
     expect(router.push).toHaveBeenCalledWith('/player');
@@ -278,7 +274,7 @@ describe('démarrage et reprise', () => {
     expect(stateStore.getState().selectedSession).toBe('A');
     expect(stateStore.getState().active?.session).toBe('A');
     expect(appStateSchema.safeParse(stateStore.getState()).success).toBe(true);
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance A');
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push A');
     expect(screen.getByTestId('seg-A').props.accessibilityState).toEqual({
       selected: true,
       disabled: true,
@@ -313,7 +309,7 @@ describe('démarrage et reprise', () => {
       </ThemeProvider>
     );
 
-    await fireEvent.press(screen.getByTestId('exercise-card-pompes'));
+    await fireEvent.press(screen.getByTestId('exercise-card-push-up'));
     expect(screen.getByRole('button', { name: 'Faire cet exercice maintenant' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId('detail-continue-button'));
@@ -334,7 +330,7 @@ describe('démarrage et reprise', () => {
       </ThemeProvider>
     );
 
-    await fireEvent.press(screen.getByTestId('exercise-card-tractions-pronation'));
+    await fireEvent.press(screen.getByTestId('exercise-card-decline-push-up'));
     expect(screen.getByRole('button', { name: 'Continuer la séance' })).toBeOnTheScreen();
   });
 });
@@ -346,12 +342,12 @@ describe('lecteur de séance', () => {
 
     expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes');
     expect(
-      screen.getByText('Pectoraux (faisceau moyen) · triceps · deltoïde antérieur')
+      screen.getByText('Pectoraux (portion moyenne) · triceps · deltoïde antérieur')
     ).toBeOnTheScreen();
     expect(screen.getByRole('image', { name: PROGRAM.A.exercises[0].alt })).toBeOnTheScreen();
     expect(screen.getByTestId('player-progress').props.accessibilityValue).toEqual({
       min: 0,
-      max: 32,
+      max: 22,
       now: 0,
     });
     expect(screen.getByText('4 × 8-15')).toBeOnTheScreen();
@@ -399,7 +395,7 @@ describe('lecteur de séance', () => {
     await fireEvent.press(screen.getByTestId('player-skip'));
     expect(stateStore.getState().active?.skipped[0]).toBe(true);
     expect(stateStore.getState().active?.currentIndex).toBe(1);
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Tractions (pronation)');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
 
     // Verrou anti double-tap : un second appui immédiat ne saute pas un deuxième exercice.
     await fireEvent.press(screen.getByTestId('player-skip'));
@@ -408,11 +404,11 @@ describe('lecteur de séance', () => {
     await advance(350);
     await fireEvent.press(screen.getByTestId('player-skip'));
     expect(stateStore.getState().active?.currentIndex).toBe(2);
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Dips entre deux chaises');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Dips entre chaises');
 
     await fireEvent.press(screen.getByTestId('exercise-grid-5'));
     expect(stateStore.getState().active?.currentIndex).toBe(5);
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Gainage');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Relevés de jambes');
   });
 
   it('demande confirmation avant de passer un exercice déjà commencé', async () => {
@@ -437,11 +433,11 @@ describe('lecteur de séance', () => {
   it('met la séance en pause et reprend exactement où elle en était', async () => {
     const active = makeActive('A', { currentIndex: 1 });
     active.done[0] = [true, true, false, false];
-    active.done[1] = [true, false, false, false];
+    active.done[1] = [true, false, false];
     await seed(stateWith(active));
     const first = await renderPlayer();
 
-    expect(screen.getByTestId('sets-count')).toHaveTextContent('1 sur 4 validée');
+    expect(screen.getByTestId('sets-count')).toHaveTextContent('1 sur 3 validée');
     expect(screen.getByTestId('set-dot-0').props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId('set-dot-1').props.accessibilityState).toEqual({ selected: false });
 
@@ -455,17 +451,17 @@ describe('lecteur de séance', () => {
   it('reprend après kill depuis un store pré-rempli (séance et repos expiré)', async () => {
     const active = makeActive('A', { startedAt: BASE_TIME - 120_000, currentIndex: 1 });
     active.done[0] = [true, true, false, false];
-    active.done[1] = [true, false, false, false];
+    active.done[1] = [true, false, false];
     const restored = parseStoredAppState(JSON.stringify(stateWith(active)), BASE_TIME);
     await seed(restored);
     await renderPlayer();
 
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Tractions (pronation)');
-    expect(screen.getByTestId('sets-count')).toHaveTextContent('1 sur 4 validée');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
+    expect(screen.getByTestId('sets-count')).toHaveTextContent('1 sur 3 validée');
     expect(screen.getByTestId('set-dot-0').props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId('player-progress').props.accessibilityValue).toEqual({
       min: 0,
-      max: 32,
+      max: 22,
       now: 3,
     });
 
@@ -496,7 +492,7 @@ describe('chrono de repos', () => {
     expect(stateStore.getState().active?.done[0]).toEqual([true, true, true, true]);
     expect(stateStore.getState().active?.rest?.advanceTo).toBe(1);
     expect(screen.getByTestId('rest-time')).toHaveTextContent('01:30');
-    expect(screen.getByTestId('rest-next')).toHaveTextContent('Ensuite · Tractions (pronation)');
+    expect(screen.getByTestId('rest-next')).toHaveTextContent('Ensuite · Pompes déclinées');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Retirer 15 secondes' }));
     expect(screen.getByTestId('rest-time')).toHaveTextContent('01:15');
@@ -526,7 +522,7 @@ describe('chrono de repos', () => {
     expect(haptic).toHaveBeenCalledWith([18, 40, 18]);
     await advance(300);
     expect(screen.queryByTestId('rest-sheet')).toBeNull();
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Tractions (pronation)');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
   });
 
   it('résout le repos quand −15 s le fait expirer', async () => {
@@ -545,7 +541,7 @@ describe('chrono de repos', () => {
     expect(stateStore.getState().active?.rest).toBeNull();
     expect(stateStore.getState().active?.currentIndex).toBe(1);
     expect(playChime).not.toHaveBeenCalled();
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Tractions (pronation)');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
     await advance(300);
     expect(screen.queryByTestId('rest-sheet')).toBeNull();
   });
@@ -570,7 +566,7 @@ describe('chrono de repos', () => {
   });
 
   it('utilise 60 s de repos sur les exercices non polyarticulaires', async () => {
-    const active = makeActive('A', { currentIndex: 3 });
+    const active = makeActive('A', { currentIndex: 4 });
     await seed(stateWith(active));
     await renderPlayer();
 
@@ -761,15 +757,16 @@ describe('surveillance globale du repos', () => {
   });
 
   it('joue le retour de fin de séance si un repos expiré termine la séance', async () => {
-    const active = makeActive('A', { currentIndex: 9 });
+    const lastIndex = PROGRAM.A.exercises.length - 1;
+    const active = makeActive('A', { currentIndex: lastIndex });
     PROGRAM.A.exercises.forEach((exercise, index) => {
       active.done[index] = Array<boolean>(exercise.sets).fill(true);
     });
     active.rest = {
       endsAt: BASE_TIME + 5_000,
       totalMs: 90_000,
-      origin: 9,
-      advanceTo: 9,
+      origin: lastIndex,
+      advanceTo: lastIndex,
     };
     await seed(stateWith(active));
     const playChime = jest.spyOn(playerFeedback, 'playChime');
@@ -786,7 +783,7 @@ describe('surveillance globale du repos', () => {
     const state = stateStore.getState();
     expect(state.active).toBeNull();
     expect(state.history).toHaveLength(1);
-    expect(state.history[0]).toMatchObject({ session: 'A', setsDone: 32, setsTotal: 32 });
+    expect(state.history[0]).toMatchObject({ session: 'A', setsDone: 22, setsTotal: 22 });
     expect(playChime).toHaveBeenCalledWith(true, true);
     expect(haptic).toHaveBeenCalledWith([20, 45, 20, 45, 30]);
     expect(screen.getByText('Séance terminée · bien joué')).toBeOnTheScreen();
@@ -794,16 +791,16 @@ describe('surveillance globale du repos', () => {
 });
 
 describe('chrono de gainage', () => {
-  it('gère lancer, pause, reprise, objectif 40 s et réinitialisation', async () => {
-    await seed(stateWith(makeActive('A', { currentIndex: 5 })));
+  it('gère lancer, pause, reprise, objectif 30 s et réinitialisation', async () => {
+    await seed(stateWith(makeActive('C', { currentIndex: 6 })));
     const haptic = jest.spyOn(playerFeedback, 'haptic');
     const playChime = jest.spyOn(playerFeedback, 'playChime');
     await renderPlayer();
 
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Gainage');
-    expect(screen.getByTestId('hold-goal')).toHaveTextContent('Objectif 40 s');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Gainage latéral');
+    expect(screen.getByTestId('hold-goal')).toHaveTextContent('Objectif 30 s');
     expect(screen.getByTestId('hold-time')).toHaveTextContent('00:00');
-    expect(screen.getByTestId('hold-status')).toHaveTextContent('Prêt · objectif 40 s');
+    expect(screen.getByTestId('hold-status')).toHaveTextContent('Prêt · objectif 30 s');
     expect(screen.getByRole('button', { name: 'Réinitialiser' }).props.accessibilityState).toEqual({
       disabled: true,
     });
@@ -818,7 +815,7 @@ describe('chrono de gainage', () => {
     await advance(10_000);
     expect(screen.getByTestId('hold-time')).toHaveTextContent('00:10');
     expect(screen.getByTestId('hold-status')).toHaveTextContent('En cours');
-    expect(screen.getByLabelText('Anneau de tenue : 00:10 sur 40 s (25 %)')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Anneau de tenue : 00:10 sur 30 s (33 %)')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Pause' }));
     expect(stateStore.getState().active?.hold).toEqual({
@@ -838,10 +835,10 @@ describe('chrono de gainage', () => {
       startedAt: BASE_TIME + 15_000,
     });
 
-    await advance(30_000);
-    expect(screen.getByTestId('hold-time')).toHaveTextContent('00:40');
-    expect(screen.getByTestId('hold-status')).toHaveTextContent('Objectif atteint · 40 s');
-    expect(screen.getByLabelText('Anneau de tenue : 00:40 sur 40 s (100 %)')).toBeOnTheScreen();
+    await advance(20_000);
+    expect(screen.getByTestId('hold-time')).toHaveTextContent('00:30');
+    expect(screen.getByTestId('hold-status')).toHaveTextContent('Objectif atteint · 30 s');
+    expect(screen.getByLabelText('Anneau de tenue : 00:30 sur 30 s (100 %)')).toBeOnTheScreen();
     expect(playChime).toHaveBeenCalledWith(false, true);
     expect(haptic).toHaveBeenCalledWith([20, 35, 20]);
     expect(screen.getByTestId('hold-status').props.accessibilityLiveRegion).toBe('none');
@@ -854,12 +851,12 @@ describe('chrono de gainage', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Réinitialiser' }));
     expect(stateStore.getState().active?.hold).toBeNull();
     expect(screen.getByTestId('hold-time')).toHaveTextContent('00:00');
-    expect(screen.getByTestId('hold-status')).toHaveTextContent('Prêt · objectif 40 s');
+    expect(screen.getByTestId('hold-status')).toHaveTextContent('Prêt · objectif 30 s');
     expect(screen.getByRole('button', { name: 'Démarrer' })).toBeOnTheScreen();
   });
 
   it('conserve le temps de gainage quand la séance est mise en pause', async () => {
-    await seed(stateWith(makeActive('A', { currentIndex: 5 })));
+    await seed(stateWith(makeActive('C', { currentIndex: 6 })));
     const first = await renderPlayer();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Démarrer' }));
@@ -872,7 +869,7 @@ describe('chrono de gainage', () => {
       running: false,
       startedAt: 0,
     });
-    expect(stateStore.getState().active?.currentIndex).toBe(5);
+    expect(stateStore.getState().active?.currentIndex).toBe(6);
     first.unmount();
 
     await seed(stateStore.getState());
@@ -883,12 +880,12 @@ describe('chrono de gainage', () => {
   });
 
   it('ne réinitialise pas le chrono de gainage en touchant la cellule courante', async () => {
-    await seed(stateWith(makeActive('A', { currentIndex: 5 })));
+    await seed(stateWith(makeActive('C', { currentIndex: 6 })));
     await renderPlayer();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Démarrer' }));
     await advance(5_000);
-    await fireEvent.press(screen.getByTestId('exercise-grid-5'));
+    await fireEvent.press(screen.getByTestId('exercise-grid-6'));
 
     expect(stateStore.getState().active?.hold).toEqual({
       elapsedMs: 0,
@@ -899,8 +896,8 @@ describe('chrono de gainage', () => {
   });
 
   it('recharge un chrono de gainage en cours après kill via parseStoredAppState', async () => {
-    const active = makeActive('A', {
-      currentIndex: 5,
+    const active = makeActive('C', {
+      currentIndex: 6,
       hold: { elapsedMs: 5_000, running: true, startedAt: BASE_TIME - 3_000 },
     });
     const restored = parseStoredAppState(JSON.stringify(stateWith(active)), BASE_TIME);
@@ -939,12 +936,13 @@ describe('fin de séance et abandon', () => {
   }
 
   it('enregistre le log dans l’historique (plafonné), vide active et propose la suite', async () => {
-    const active = makeActive('A', { startedAt: BASE_TIME - 180_000, currentIndex: 9 });
+    const lastIndex = PROGRAM.A.exercises.length - 1;
+    const active = makeActive('A', { startedAt: BASE_TIME - 180_000, currentIndex: lastIndex });
     PROGRAM.A.exercises.forEach((exercise, index) => {
       active.done[index] = Array<boolean>(exercise.sets).fill(true);
     });
-    const lastSets = PROGRAM.A.exercises[9].sets;
-    active.done[9][lastSets - 1] = false;
+    const lastSets = PROGRAM.A.exercises[lastIndex].sets;
+    active.done[lastIndex][lastSets - 1] = false;
     const history = Array.from({ length: MAX_HISTORY }, (_, index) => makeOldLog(index));
     await seed(stateWith(active, { history }));
     const haptic = jest.spyOn(playerFeedback, 'haptic');
@@ -963,10 +961,10 @@ describe('fin de séance et abandon', () => {
       startedAt: BASE_TIME - 180_000,
       finishedAt: BASE_TIME,
       durationSec: 180,
-      setsDone: 32,
-      setsTotal: 32,
-      exercisesDone: 10,
-      exercisesTotal: 10,
+      setsDone: 22,
+      setsTotal: 22,
+      exercisesDone: 7,
+      exercisesTotal: 7,
       skipped: 0,
     });
     expect(state.history[state.history.length - 1].id).toBe('old-98');
@@ -977,16 +975,17 @@ describe('fin de séance et abandon', () => {
 
     expect(screen.getByTestId('completion-heading')).toHaveTextContent('Bien joué.');
     expect(screen.getByText('3 min')).toBeOnTheScreen();
-    expect(screen.getByText('32/32')).toBeOnTheScreen();
-    expect(screen.getByText('10/10')).toBeOnTheScreen();
-    expect(screen.getByText('Séance B')).toBeOnTheScreen();
+    expect(screen.getByText('22/22')).toBeOnTheScreen();
+    expect(screen.getByText('7/7')).toBeOnTheScreen();
+    expect(screen.getByText('Pull A')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId('completion-done-button'));
     expect(onClose).toHaveBeenCalled();
   });
 
   it('enregistre silencieusement une séance déjà terminée au montage du lecteur', async () => {
-    const active = makeActive('A', { startedAt: BASE_TIME - 180_000, currentIndex: 9 });
+    const lastIndex = PROGRAM.A.exercises.length - 1;
+    const active = makeActive('A', { startedAt: BASE_TIME - 180_000, currentIndex: lastIndex });
     PROGRAM.A.exercises.forEach((exercise, index) => {
       active.done[index] = Array<boolean>(exercise.sets).fill(true);
     });
@@ -998,15 +997,16 @@ describe('fin de séance et abandon', () => {
     const state = stateStore.getState();
     expect(state.active).toBeNull();
     expect(state.history).toHaveLength(1);
-    expect(state.history[0]).toMatchObject({ session: 'A', setsDone: 32, setsTotal: 32 });
+    expect(state.history[0]).toMatchObject({ session: 'A', setsDone: 22, setsTotal: 22 });
     expect(playChime).not.toHaveBeenCalled();
     expect(screen.getByTestId('completion-heading')).toHaveTextContent('Bien joué.');
   });
 
   it('complète la séance si des séries sont validées puis que le reste est passé', async () => {
-    const active = makeActive('A', { currentIndex: 9 });
+    const lastIndex = PROGRAM.A.exercises.length - 1;
+    const active = makeActive('A', { currentIndex: lastIndex });
     PROGRAM.A.exercises.forEach((_, index) => {
-      active.skipped[index] = index < 9;
+      active.skipped[index] = index < lastIndex;
     });
     active.done[0][0] = true;
     await seed(stateWith(active));
@@ -1020,10 +1020,10 @@ describe('fin de séance et abandon', () => {
     expect(state.history[0]).toMatchObject({
       session: 'A',
       setsDone: 1,
-      setsTotal: 32,
+      setsTotal: 22,
       exercisesDone: 0,
-      exercisesTotal: 10,
-      skipped: 10,
+      exercisesTotal: 7,
+      skipped: 7,
     });
     expect(screen.getByTestId('completion-heading')).toBeOnTheScreen();
   });

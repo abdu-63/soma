@@ -1,4 +1,5 @@
 import {
+  ALL_SESSION_ID_VALUES,
   LEGACY_SCHEMA_VERSION_V2,
   MAX_HISTORY,
   SCHEMA_VERSION,
@@ -53,7 +54,7 @@ const LEGACY_KEYS = ['v', 'selectedSession', 'active', 'history', 'theme', 'soun
 const V2_KEYS = ['selectedSession', 'active', 'history', 'settings'] as const;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const THEMES: readonly unknown[] = ['auto', 'light', 'dark'];
-const SESSIONS: readonly unknown[] = ['A', 'B'];
+const SESSIONS: readonly unknown[] = ALL_SESSION_ID_VALUES;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

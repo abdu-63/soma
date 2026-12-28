@@ -15,12 +15,14 @@ import {
   parseStoredAppState,
   workoutLogSchema,
 } from '../../src/domain';
-import type { SessionId } from '../../src/domain/types';
+import type { LegacySessionId, SessionId } from '../../src/domain/types';
 
 const NOW = Date.UTC(2026, 11, 25, 18, 0, 0);
 
 function doneArrays(session: SessionId): boolean[][] {
-  return PROGRAM[session].exercises.map((exercise) => Array<boolean>(exercise.sets).fill(false));
+  return PROGRAM[session as LegacySessionId].exercises.map((exercise) =>
+    Array<boolean>(exercise.sets).fill(false)
+  );
 }
 
 function makeLog(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -48,7 +50,7 @@ function makeActive(
     startedAt: NOW - 15 * 60 * 1000,
     currentIndex: 2,
     done: doneArrays(session),
-    skipped: PROGRAM[session].exercises.map(() => false),
+    skipped: PROGRAM[session as LegacySessionId].exercises.map(() => false),
     rest: null,
     hold: null,
     ...overrides,
@@ -89,13 +91,13 @@ describe('migration fullbody.v1 réaliste', () => {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'B',
-      sessionName: 'Séance B',
+      sessionName: 'Pull A',
     });
     expect(parsed.active).toEqual({
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'B',
-      sessionName: 'Séance B',
+      sessionName: 'Pull A',
       exercises: PROGRAM.B.exercises,
       startedAt: NOW - 15 * 60 * 1000,
       currentIndex: 2,
@@ -116,8 +118,8 @@ describe('migration fullbody.v1 réaliste', () => {
     const running = parseAppState(
       {
         v: 1,
-        active: makeActive('A', {
-          currentIndex: 5,
+        active: makeActive('C', {
+          currentIndex: 6,
           hold: { elapsedMs: 12_000, running: true, startedAt: NOW - 2000 },
         }),
         history: [],
@@ -126,7 +128,7 @@ describe('migration fullbody.v1 réaliste', () => {
       },
       NOW
     );
-    expect(running.active?.currentIndex).toBe(5);
+    expect(running.active?.currentIndex).toBe(6);
     expect(running.active?.hold).toEqual({
       elapsedMs: 12_000,
       running: true,
@@ -138,8 +140,8 @@ describe('migration fullbody.v1 réaliste', () => {
     const paused = parseAppState(
       {
         v: 1,
-        active: makeActive('A', {
-          currentIndex: 5,
+        active: makeActive('C', {
+          currentIndex: 6,
           hold: { elapsedMs: 5_000, running: false, startedAt: NOW - 1000 },
         }),
       },
@@ -170,7 +172,7 @@ describe('migration fullbody.v1 réaliste', () => {
     expect(
       parseAppState({ v: 1, history: [makeLog({ session: 'B', finishedAt: NOW })] }, NOW)
         .selectedSession
-    ).toBe('A');
+    ).toBe('C');
     expect(parseAppState({ v: 1, history: [] }, NOW).selectedSession).toBe('A');
     expect(parseAppState({ v: 1, selectedSession: 'Z', history: [] }, NOW).selectedSession).toBe(
       'A'
@@ -256,10 +258,10 @@ describe('migration fullbody.v1 réaliste', () => {
       },
       NOW
     );
-    expect(parsed.active?.done).toHaveLength(10);
+    expect(parsed.active?.done).toHaveLength(7);
     expect(parsed.active?.done[0]).toHaveLength(4);
     expect(parsed.active?.done[2]).toEqual(Array(3).fill(false));
-    expect(parsed.active?.skipped).toEqual(Array(10).fill(false));
+    expect(parsed.active?.skipped).toEqual(Array(7).fill(false));
     expect(parsed.active?.currentIndex).toBe(5);
   });
 
@@ -304,7 +306,7 @@ describe('neutralisation des champs corrompus', () => {
           42,
           [],
           {},
-          makeLog({ session: 'C' }),
+          makeLog({ session: 'Z' }),
           makeLog({ finishedAt: Number.NaN }),
           makeLog({ finishedAt: 8.64e15 + 1 }),
           makeLog({ finishedAt: '1700000000000' }),
@@ -327,7 +329,7 @@ describe('neutralisation des champs corrompus', () => {
         programId: PRESET_PROGRAM_ID,
         programName: PRESET_PROGRAM_NAME,
         session: 'A',
-        sessionName: 'Séance A',
+        sessionName: 'Push A',
         startedAt: NOW - 2 * 24 * 60 * 60 * 1000 - 2_760_000,
         finishedAt: NOW - 2 * 24 * 60 * 60 * 1000,
         durationSec: 2760,
@@ -342,14 +344,14 @@ describe('neutralisation des champs corrompus', () => {
         programId: PRESET_PROGRAM_ID,
         programName: PRESET_PROGRAM_NAME,
         session: 'B',
-        sessionName: 'Séance B',
+        sessionName: 'Pull A',
         startedAt: NOW - 1_000 - 600_000,
         finishedAt: NOW - 1_000,
         durationSec: 600,
         setsDone: 5,
         setsTotal: 32,
         exercisesDone: 0,
-        exercisesTotal: 10,
+        exercisesTotal: 7,
         skipped: 0,
       },
     ]);
@@ -371,7 +373,7 @@ describe('neutralisation des champs corrompus', () => {
 
   it('rejette une séance active structurellement invalide', () => {
     const cases: Record<string, unknown>[] = [
-      makeActive('A', { session: 'C' }),
+      makeActive('A', { session: 'Z' }),
       makeActive('A', { done: [] }),
       makeActive('A', { done: [...doneArrays('A'), Array(3).fill(false)] }),
       makeActive('A', {
@@ -455,8 +457,8 @@ describe('neutralisation des champs corrompus', () => {
       parseAppState(
         {
           v: 1,
-          active: makeActive('A', {
-            currentIndex: 5,
+          active: makeActive('C', {
+            currentIndex: 6,
             hold: { elapsedMs: -1, running: true, startedAt: NOW },
           }),
         },
@@ -467,8 +469,8 @@ describe('neutralisation des champs corrompus', () => {
     const clamped = parseAppState(
       {
         v: 1,
-        active: makeActive('A', {
-          currentIndex: 5,
+        active: makeActive('C', {
+          currentIndex: 6,
           hold: { elapsedMs: 99 * 60 * 60 * 1000, running: true, startedAt: 0 },
         }),
       },
@@ -491,7 +493,7 @@ describe('état versionné courant', () => {
         ...makeActive('B', { currentIndex: 0, rest: null }),
         programId: PRESET_PROGRAM_ID,
         programName: PRESET_PROGRAM_NAME,
-        sessionName: 'Séance B',
+        sessionName: 'Pull A',
         exercises: PROGRAM.B.exercises,
       },
       history: [
@@ -499,7 +501,7 @@ describe('état versionné courant', () => {
           ...makeLog(),
           programId: PRESET_PROGRAM_ID,
           programName: PRESET_PROGRAM_NAME,
-          sessionName: 'Séance A',
+          sessionName: 'Push A',
         },
       ],
       settings: { theme: 'dark', sound: false },
@@ -558,7 +560,7 @@ describe('état versionné courant', () => {
       },
       NOW
     );
-    expect(parsed.selectedSession).toBe('A');
+    expect(parsed.selectedSession).toBe('C');
     expect(parsed.history).toHaveLength(1);
     expect(parsed.history[0].id).toBe('valide');
     expect(parsed.settings).toEqual({ theme: 'auto', sound: true });
@@ -608,7 +610,7 @@ describe('état versionné courant', () => {
     expect(migrated.history[0]).toMatchObject({
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
-      sessionName: 'Séance A',
+      sessionName: 'Push A',
     });
     expect(migrated.settings).toEqual({ theme: 'dark', sound: false });
     expect(appStateSchema.safeParse(migrated).success).toBe(true);

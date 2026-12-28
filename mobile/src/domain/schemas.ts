@@ -1,12 +1,16 @@
 import { z } from 'zod';
 
 import { MAX_HISTORY, MAX_HOLD_MS, timedTargetSec } from './helpers';
+import { LEGACY_PROGRAM } from './legacyProgram';
+import { isPresetSessionFor } from './presets';
 import { PROGRAM } from './program';
 import { defaultReminderSettings, isValidTimeZone, REMINDER_TIME_PATTERN } from './reminders';
 import {
+  ALL_SESSION_ID_VALUES,
   EQUIPMENT_TYPES,
   EXERCISE_LEVELS,
   LEGACY_SCHEMA_VERSION_V2,
+  LEGACY_SESSION_ID_VALUES,
   MAX_EXERCISE_REPS_LENGTH,
   MAX_EXERCISE_REST_SEC,
   MAX_EXERCISE_SETS,
@@ -18,6 +22,7 @@ import {
   MUSCLE_GROUPS,
   PRESET_PROGRAM_ID,
   SCHEMA_VERSION,
+  isPresetProgramId,
 } from './types';
 import type {
   ActiveWorkout,
@@ -35,7 +40,9 @@ import type {
   WorkoutLog,
 } from './types';
 
-export const sessionIdSchema = z.enum(['A', 'B']);
+export const legacySessionIdSchema = z.enum(LEGACY_SESSION_ID_VALUES);
+
+export const sessionIdSchema = z.enum(ALL_SESSION_ID_VALUES);
 
 export const themePreferenceSchema = z.enum(['auto', 'light', 'dark']);
 
@@ -57,12 +64,14 @@ export const exerciseSchema: z.ZodType<Exercise> = z.object({
   rest: z.number().int().min(0).max(MAX_EXERCISE_REST_SEC),
   tip: z.string().min(1),
   img: z.string().min(1).optional(),
+  imgPeak: z.string().min(1).optional(),
   alt: z.string().min(1),
 });
 
 export const programSessionSchema: z.ZodType<ProgramSession> = z.object({
-  id: sessionIdSchema,
+  id: legacySessionIdSchema,
   title: z.string().min(1),
+  subtitle: z.string().min(1).optional(),
   estimate: z.number().int().nonnegative(),
   exercises: z.array(exerciseSchema),
 });
@@ -70,6 +79,8 @@ export const programSessionSchema: z.ZodType<ProgramSession> = z.object({
 export const programSchema: z.ZodType<Program> = z.object({
   A: programSessionSchema,
   B: programSessionSchema,
+  C: programSessionSchema,
+  D: programSessionSchema,
 });
 
 const programItemIdSchema = z.string().min(1).max(64);
@@ -104,8 +115,8 @@ export const customProgramSessionSchema: z.ZodType<CustomProgramSession> = z
 
 export const customProgramSchema: z.ZodType<CustomProgram> = z
   .object({
-    id: programItemIdSchema.refine((id) => id !== PRESET_PROGRAM_ID, {
-      message: 'Identifiant réservé au programme prédéfini',
+    id: programItemIdSchema.refine((id) => !isPresetProgramId(id), {
+      message: 'Identifiant réservé à un programme prédéfini',
     }),
     name: z.string().trim().min(1).max(MAX_PROGRAM_NAME_LENGTH),
     sessions: z.array(customProgramSessionSchema).min(1).max(MAX_SESSIONS_PER_PROGRAM),
@@ -160,9 +171,8 @@ export const activeWorkoutSchema: z.ZodType<ActiveWorkout> = z
   })
   .superRefine((active, ctx) => {
     if (
-      active.programId === PRESET_PROGRAM_ID &&
-      active.session !== 'A' &&
-      active.session !== 'B'
+      isPresetProgramId(active.programId) &&
+      !isPresetSessionFor(active.programId, active.session)
     ) {
       ctx.addIssue({
         code: 'custom',
@@ -332,12 +342,19 @@ export const appStateSchema: z.ZodType<AppState> = z
       programIds.add(program.id);
     });
 
-    if (state.selectedProgramId === PRESET_PROGRAM_ID) {
+    if (isPresetProgramId(state.selectedProgramId)) {
       if (state.selectedProgramSessionId !== null) {
         ctx.addIssue({
           code: 'custom',
           message: 'Le programme prédéfini n’a pas de séance personnalisée sélectionnée',
           path: ['selectedProgramSessionId'],
+        });
+      }
+      if (!isPresetSessionFor(state.selectedProgramId, state.selectedSession)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Séance sélectionnée inconnue pour ce programme prédéfini',
+          path: ['selectedSession'],
         });
       }
     } else {
@@ -363,11 +380,10 @@ export const appStateSchema: z.ZodType<AppState> = z
     }
 
     if (state.reminders.programId !== null) {
-      if (state.reminders.programId === PRESET_PROGRAM_ID) {
+      if (isPresetProgramId(state.reminders.programId)) {
         if (
           state.reminders.sessionId !== null &&
-          state.reminders.sessionId !== 'A' &&
-          state.reminders.sessionId !== 'B'
+          !isPresetSessionFor(state.reminders.programId, state.reminders.sessionId)
         ) {
           ctx.addIssue({
             code: 'custom',
@@ -399,14 +415,14 @@ export const appStateSchema: z.ZodType<AppState> = z
     }
 
     if (!state.active) return;
-    if (state.active.programId === PRESET_PROGRAM_ID) {
+    if (isPresetProgramId(state.active.programId)) {
       if (
-        state.selectedProgramId !== PRESET_PROGRAM_ID ||
+        state.selectedProgramId !== state.active.programId ||
         state.selectedProgramSessionId !== null
       ) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Une séance active prédéfinie impose la sélection du programme prédéfini',
+          message: 'Une séance active prédéfinie impose la sélection de son programme prédéfini',
           path: ['selectedProgramId'],
         });
       }
@@ -445,7 +461,7 @@ export const legacyStateV1Schema = z
 /** Séance active au format v2/legacy (A/B uniquement, sans snapshot d'exercices). */
 export const legacyActiveWorkoutSchemaV2 = z
   .object({
-    session: sessionIdSchema,
+    session: legacySessionIdSchema,
     startedAt: z.number().nonnegative(),
     currentIndex: z.number().int().nonnegative(),
     done: z.array(z.array(z.boolean())),
@@ -454,7 +470,18 @@ export const legacyActiveWorkoutSchemaV2 = z
     hold: holdStateSchema.nullable(),
   })
   .superRefine((active, ctx) => {
-    const session = PROGRAM[active.session];
+    const currentSession = PROGRAM[active.session];
+    const legacySession =
+      active.session === 'A' || active.session === 'B' ? LEGACY_PROGRAM[active.session] : null;
+    const matches = (candidate: ProgramSession): boolean =>
+      active.currentIndex < candidate.exercises.length &&
+      active.done.length === candidate.exercises.length &&
+      active.done.every((sets, index) => sets.length === candidate.exercises[index]?.sets) &&
+      active.skipped.length === candidate.exercises.length;
+    const session =
+      matches(currentSession) || !legacySession || !matches(legacySession)
+        ? currentSession
+        : legacySession;
     const count = session.exercises.length;
     if (active.currentIndex >= count) {
       ctx.addIssue({ code: 'custom', message: 'currentIndex hors séance', path: ['currentIndex'] });
@@ -512,7 +539,7 @@ export const legacyActiveWorkoutSchemaV2 = z
 export const legacyWorkoutLogSchemaV2 = z
   .object({
     id: z.string().min(1),
-    session: sessionIdSchema,
+    session: legacySessionIdSchema,
     startedAt: z.number(),
     finishedAt: z.number(),
     durationSec: z.number().nonnegative(),
@@ -539,7 +566,7 @@ export const legacyWorkoutLogSchemaV2 = z
 export const legacyAppStateV2Schema = z
   .object({
     schemaVersion: z.literal(LEGACY_SCHEMA_VERSION_V2),
-    selectedSession: sessionIdSchema,
+    selectedSession: legacySessionIdSchema,
     active: legacyActiveWorkoutSchemaV2.nullable(),
     history: z.array(legacyWorkoutLogSchemaV2).max(MAX_HISTORY),
     settings: settingsSchema,

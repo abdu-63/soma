@@ -4,10 +4,9 @@ import { useTheme } from '@/theme';
 import { AppText } from './AppText';
 
 export interface CreditTextProps {
-  prefix: string;
+  prefix?: string;
 }
 
-const CREDIT_URL = 'https://weighttraining.guide/';
 const REPDB_URL = 'https://repdb.co';
 
 function openExternalUrl(url: string): void {
@@ -16,36 +15,20 @@ function openExternalUrl(url: string): void {
   });
 }
 
-/** Ligne de crédit communautaire : weighttraining.guide (20 illustrations) et RepDB (12 ajouts). */
+/** Attribution obligatoire des illustrations et données d'exercices RepDB. */
 export function CreditText({ prefix }: CreditTextProps) {
   const { theme } = useTheme();
 
   return (
     <View style={styles.credit}>
-      <View style={styles.lineRow}>
+      {prefix ? (
         <AppText variant="footnote" color="text3" align="center" style={styles.line}>
           {prefix}
         </AppText>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="weighttraining.guide"
-          accessibilityHint="Ouvre le site weighttraining.guide dans le navigateur"
-          hitSlop={8}
-          onPress={() => openExternalUrl(CREDIT_URL)}>
-          <AppText
-            variant="footnote"
-            color="text3"
-            style={[styles.line, styles.link, { textDecorationColor: theme.colors.lineStrong }]}>
-            weighttraining.guide
-          </AppText>
-        </Pressable>
-        <AppText variant="footnote" color="text3" style={styles.line}>
-          .
-        </AppText>
-      </View>
+      ) : null}
       <View style={styles.lineRow}>
         <AppText variant="footnote" color="text3" align="center" style={styles.line}>
-          Exercices ajoutés : Exercise data by{' '}
+          Exercise data by{' '}
         </AppText>
         <Pressable
           accessibilityRole="link"

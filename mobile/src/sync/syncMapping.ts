@@ -11,11 +11,12 @@ import {
   type SyncWorkoutLogInsert,
 } from '@/cloud';
 import {
-  PRESET_PROGRAM_ID,
   customProgramSchema,
   defaultReminderSettings,
   isValidReminderTime,
   isValidTimeZone,
+  isPresetProgramId,
+  isPresetSessionFor,
   normalizeReminderDays,
   workoutLogSchema,
   type AppState,
@@ -291,7 +292,7 @@ export function convertServerReminders(row: ServerSettingsLike): ReminderSetting
   const programId = nullableId(row.reminder_program_id);
   let sessionId = nullableId(row.reminder_session_id);
   if (programId === null) sessionId = null;
-  else if (programId === PRESET_PROGRAM_ID && sessionId !== 'A' && sessionId !== 'B') {
+  else if (isPresetProgramId(programId) && !isPresetSessionFor(programId, sessionId)) {
     sessionId = null;
   }
   return {

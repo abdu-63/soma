@@ -2,8 +2,8 @@ import type { CloudProgramAggregateRow, CloudUserSettingsRow, CloudWorkoutLogRow
 import {
   MAX_HISTORY,
   MAX_USER_PROGRAMS,
-  PRESET_PROGRAM_ID,
   appStateSchema,
+  isPresetProgramId,
   defaultReminderSettings,
   reconcileProgramSelection,
   reconcileReminderTarget,
@@ -238,7 +238,7 @@ export function mergeRemoteSyncData(
   let pulled = 0;
 
   const activeProgramKey =
-    current.active && current.active.programId !== PRESET_PROGRAM_ID
+    current.active && !isPresetProgramId(current.active.programId)
       ? normalizeEntityKey(current.active.programId)
       : null;
   const activeSessionId = current.active?.session ?? null;

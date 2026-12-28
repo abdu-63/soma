@@ -3,15 +3,15 @@ appId: fr.soma.app
 - launchApp:
     clearState: true
 - assertVisible: 'Séances'
-- assertVisible: 'Séance A'
-- assertVisible: 'Séance A, 10 exercices'
-- assertVisible: '10 exercices · 32 séries · ~45 min'
+- assertVisible: 'Push A'
+- assertVisible: 'Push A, 7 exercices'
+- assertVisible: '7 exercices · 22 séries · ~40 min'
 - tapOn:
     id: 'seg-B'
-- assertVisible: 'Séance B'
-- assertVisible: '10 exercices · 31 séries · ~45 min'
+- assertVisible: 'Pull A'
+- assertVisible: '7 exercices · 23 séries · ~50 min'
 - scrollUntilVisible:
     element:
-      text: 'Pompes diamant ou archer'
+      text: 'Hollow hold'
     direction: DOWN
-- assertVisible: 'Pompes diamant ou archer'
+- assertVisible: 'Hollow hold'

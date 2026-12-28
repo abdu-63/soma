@@ -8,6 +8,7 @@ import {
   countProgramSets,
   findCatalogExercise,
   findResolvedProgram,
+  presetProgramNote,
   resolveWorkoutSession,
 } from '@/domain';
 import type { CustomProgramSession, ResolvedProgram } from '@/domain';
@@ -300,14 +301,23 @@ function SessionCard({
       {isPreset ? (
         <>
           <Button
-            label={
-              isActive ? `Reprendre la séance ${session.id}` : `Commencer la séance ${session.id}`
-            }
+            label={isActive ? `Reprendre ${session.name}` : `Commencer ${session.name}`}
             variant={lockedByActive ? 'soft' : 'primary'}
             onPress={onStart}
             disabled={lockedByActive}
             accessibilityHint={lockedHint ?? 'Ouvre le lecteur de séance'}
             testID={`start-session-${session.id}`}
+            block
+          />
+          <Button
+            label={isSelected ? 'Séance sélectionnée' : 'Choisir cette séance'}
+            variant="soft"
+            onPress={onSelect}
+            disabled={isSelected}
+            accessibilityLabel={
+              isSelected ? `${session.name} sélectionnée` : `Choisir la séance ${session.name}`
+            }
+            testID={`select-session-${session.id}`}
             block
           />
           <Button
@@ -630,6 +640,15 @@ export function ProgramDetailScreen({
           style={{ marginTop: spacing[12], marginHorizontal: spacing[4] }}>
           {programSummary(program)}
         </AppText>
+        {isPreset && presetProgramNote(program.id) ? (
+          <AppText
+            variant="footnote"
+            color="text3"
+            testID="program-note"
+            style={{ marginTop: spacing[6], marginHorizontal: spacing[4] }}>
+            {presetProgramNote(program.id)}
+          </AppText>
+        ) : null}
         <View
           accessible
           accessibilityRole="progressbar"

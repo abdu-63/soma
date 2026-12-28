@@ -2,11 +2,11 @@ appId: fr.soma.app
 ---
 - launchApp:
     clearState: true
-- assertVisible: 'Séance A'
-- assertVisible: 'Commencer la séance A'
+- assertVisible: 'Push A'
+- assertVisible: 'Commencer Push A'
 - tapOn:
     id: 'start-workout-button'
-- assertVisible: 'Séance A · 1/10'
+- assertVisible: 'Push A · 1/7'
 - assertVisible: 'Pompes'
 - assertVisible: 'Valider la série 1'
 - tapOn:

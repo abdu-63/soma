@@ -111,12 +111,12 @@ describe('calendrier système des séances (P3.3)', () => {
     const [firstCall] = fake.mocks.createEvent.mock.calls;
     expect(firstCall?.[0]).toBe('soma-calendar-id');
     expect(firstCall?.[1]).toEqual({
-      title: 'Soma — Séance A',
+      title: 'Soma — Push A',
       startDate: Date.UTC(2027, 0, 4, 17, 30),
-      endDate: Date.UTC(2027, 0, 4, 18, 15),
+      endDate: Date.UTC(2027, 0, 4, 18, 10),
       timeZone: 'Europe/Paris',
       notes:
-        "« Full body maison » — 10 exercices · ~45 min. Ouvre Soma pour t'entraîner : soma://player?programId=full-body-maison&session=A",
+        "« Push / Pull maison » — 7 exercices · ~40 min. Ouvre Soma pour t'entraîner : soma://player?programId=full-body-maison&session=A",
       url: 'soma://player?programId=full-body-maison&session=A',
     });
     expect(fake.mocks.createEvent.mock.calls[1]?.[1].startDate).toBe(Date.UTC(2027, 0, 6, 17, 30));

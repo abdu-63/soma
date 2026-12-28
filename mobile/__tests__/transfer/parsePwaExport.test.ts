@@ -109,21 +109,21 @@ describe('parsePwaExport', () => {
   });
 
   it('migre un export fullbody.v1 réaliste avec repos et chrono expirés', () => {
-    const done = doneArrays('A');
-    for (let index = 0; index < 5; index += 1) {
+    const done = doneArrays('B');
+    for (let index = 0; index < 6; index += 1) {
       done[index] = done[index].map(() => true);
     }
     const result = parsePwaExport(
       JSON.stringify({
         v: 1,
-        selectedSession: 'A',
+        selectedSession: 'B',
         active: {
-          session: 'A',
+          session: 'B',
           startedAt: NOW - 7_200_000,
-          currentIndex: 5,
+          currentIndex: 6,
           done,
-          skipped: PROGRAM.A.exercises.map(() => false),
-          rest: { endsAt: NOW - 60_000, totalMs: 60_000, origin: 4, advanceTo: 5 },
+          skipped: PROGRAM.B.exercises.map(() => false),
+          rest: { endsAt: NOW - 60_000, totalMs: 60_000, origin: 5, advanceTo: 6 },
           hold: {
             elapsedMs: 5 * 60 * 60 * 1000,
             running: true,
@@ -142,6 +142,7 @@ describe('parsePwaExport', () => {
     expect(result.warnings).toEqual([]);
     expect(result.summary.hasActive).toBe(true);
     expect(result.state.active?.rest).toBeNull();
+    expect(result.state.active?.currentIndex).toBe(6);
     expect(result.state.active?.hold).toEqual({
       elapsedMs: MAX_HOLD_MS,
       running: true,
@@ -224,7 +225,7 @@ describe('parsePwaExport', () => {
           makeLegacyLog({ id: 'ok' }),
           null,
           'texte',
-          makeLegacyLog({ id: 'bad-session', session: 'C' }),
+          makeLegacyLog({ id: 'bad-session', session: 'Z' }),
           makeLegacyLog({ id: 'bad-finished', finishedAt: Number.NaN }),
           makeLegacyLog({ id: 'bad-sets', setsDone: 40 }),
         ],

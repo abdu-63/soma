@@ -6,7 +6,7 @@ import {
   defaultAppState,
   parseAppState,
 } from '../../src/domain';
-import type { AppState, SessionId } from '../../src/domain/types';
+import type { AppState, LegacySessionId, SessionId } from '../../src/domain/types';
 import { STORAGE_KEY, StateRepository } from '../../src/storage';
 import type { StorageAdapter } from '../../src/storage';
 
@@ -22,7 +22,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 const NOW = Date.now();
 
 function doneArrays(session: SessionId): boolean[][] {
-  return PROGRAM[session].exercises.map((exercise) => Array<boolean>(exercise.sets).fill(false));
+  return PROGRAM[session as LegacySessionId].exercises.map((exercise) =>
+    Array<boolean>(exercise.sets).fill(false)
+  );
 }
 
 function makeLog(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -77,7 +79,7 @@ function makeV2State(): AppState {
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
       session: 'A',
-      sessionName: 'Séance A',
+      sessionName: 'Push A',
       exercises: PROGRAM.A.exercises,
       startedAt: NOW - 10 * 60_000,
       currentIndex: 1,
@@ -92,7 +94,7 @@ function makeV2State(): AppState {
         programId: PRESET_PROGRAM_ID,
         programName: PRESET_PROGRAM_NAME,
         session: 'B',
-        sessionName: 'Séance B',
+        sessionName: 'Pull A',
         startedAt: NOW - 7_200_000,
         finishedAt: NOW - 4_000_000,
         durationSec: 3200,
@@ -155,7 +157,7 @@ describe('StateRepository — lecture', () => {
       ...(legacy.active as Record<string, unknown>),
       programId: PRESET_PROGRAM_ID,
       programName: PRESET_PROGRAM_NAME,
-      sessionName: 'Séance B',
+      sessionName: 'Pull A',
       exercises: PROGRAM.B.exercises,
       rest: { endsAt: NOW + 45_000, totalMs: 90_000, origin: 1, advanceTo: 2 },
       hold: null,
@@ -295,7 +297,7 @@ describe('StateRepository — écriture', () => {
           programId: PRESET_PROGRAM_ID,
           programName: PRESET_PROGRAM_NAME,
           session: 'A' as const,
-          sessionName: 'Séance A',
+          sessionName: 'Push A',
           startedAt: NOW - 1000,
           finishedAt: NOW,
           durationSec: 10,

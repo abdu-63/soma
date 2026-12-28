@@ -1,4 +1,5 @@
 import type { ActiveWorkout, Exercise, SessionId } from '@/domain';
+import { nextPresetSessionId } from '@/domain';
 
 export function setsLabel(exercise: Exercise): string {
   return `${exercise.sets} × ${exercise.reps}`;
@@ -7,10 +8,19 @@ export function setsLabel(exercise: Exercise): string {
 /** Indication d'objectif des séries (`.sets-hint`, miroir de `targetHint` PWA). */
 export function targetHint(exercise: Exercise): string {
   if (exercise.reps === 'max') return 'Objectif : maximum de répétitions';
+  if (/^max\s*-\s*\d+$/.test(exercise.reps))
+    return `Objectif : maximum − ${exercise.reps.replace(/^max\s*-\s*/, '')} répétitions`;
+  const timed = /^(\d+)(?:\s*-\s*(\d+))?\s*s(?:\s+par\s+(bras|jambe|côté))?$/.exec(exercise.reps);
+  if (timed) {
+    const duration = timed[2] ? `${timed[1]} à ${timed[2]}` : timed[1];
+    return `Objectif : ${duration} seconde${timed[2] ? 's' : timed[1] === '1' ? '' : 's'}${
+      timed[3] ? ` par ${timed[3]}` : ''
+    }`;
+  }
   const per = /^(.+?) par (bras|jambe|côté)$/.exec(exercise.reps);
   if (per) return `Objectif : ${per[1].replace('-', ' à ')} répétitions par ${per[2]}`;
-  if (/^\d+ s$/.test(exercise.reps))
-    return `Objectif : ${exercise.reps.replace(' s', ' secondes')}`;
+  if (/^\d+$/.test(exercise.reps))
+    return `Objectif : ${exercise.reps} répétition${exercise.reps === '1' ? '' : 's'}`;
   return `Objectif : ${exercise.reps.replace('-', ' à ')} répétitions`;
 }
 
@@ -79,5 +89,5 @@ export function formatFinishedWhen(timestamp: number): string {
 }
 
 export function nextSessionAfter(session: SessionId): SessionId {
-  return session === 'A' ? 'B' : 'A';
+  return nextPresetSessionId(session);
 }

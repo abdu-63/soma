@@ -29,6 +29,7 @@ import {
   validateProgramName,
   validateSessionName,
 } from '../../src/domain';
+import { GYM_EXERCISES, PPL_PROGRAM_ID, PPL_PROGRAM_NAME } from '../../src/domain';
 import type { CustomProgram } from '../../src/domain';
 
 const NOW = Date.UTC(2026, 11, 25, 18, 0, 0);
@@ -72,40 +73,95 @@ function makeProgramAt(index: number): CustomProgram {
   });
 }
 
-describe('programme prédéfini Full body maison', () => {
-  it('est résolu depuis PROGRAM avec les 20 exercices et les séances A/B', () => {
-    const preset = resolvePresetProgram();
+describe('programme prédéfini Push / Pull maison', () => {
+  it('est résolu depuis PROGRAM avec quatre séances Push / Pull', () => {
+    const preset = resolvePresetProgram()!;
 
     expect(preset.id).toBe('full-body-maison');
-    expect(preset.name).toBe('Full body maison');
+    expect(preset.name).toBe('Push / Pull maison');
     expect(preset.kind).toBe('preset');
     expect(preset.createdAt).toBeNull();
     expect(preset.updatedAt).toBeNull();
-    expect(preset.sessions.map((session) => session.id)).toEqual(['A', 'B']);
-    expect(preset.sessions.map((session) => session.name)).toEqual(['Séance A', 'Séance B']);
-    expect(preset.sessions.map((session) => session.exercises.length)).toEqual([10, 10]);
-    expect(countProgramExercises(preset)).toBe(20);
-    expect(countProgramSets(preset)).toBe(64);
+    expect(preset.sessions.map((session) => session.id)).toEqual(['A', 'B', 'C', 'D']);
+    expect(preset.sessions.map((session) => session.name)).toEqual([
+      'Push A',
+      'Pull A',
+      'Push B',
+      'Pull B',
+    ]);
+    expect(preset.sessions.map((session) => session.exercises.length)).toEqual([7, 7, 7, 6]);
+    expect(countProgramExercises(preset)).toBe(27);
+    expect(countProgramSets(preset)).toBe(86);
 
     const first = preset.sessions[0].exercises[0];
     expect(first).toEqual({
-      id: 'A:pompes',
-      exerciseId: 'pompes',
+      id: 'A:push-up',
+      exerciseId: 'push-up',
       sets: 4,
       reps: '8-15',
       rest: 90,
     });
   });
 
-  it('place toujours le prédéfini en tête de la liste unifiée', () => {
+  it('place toujours les programmes prédéfinis en tête de la liste unifiée', () => {
     const custom = makeCustomProgram();
     const list = resolvePrograms([custom]);
 
-    expect(list.map((program) => program.id)).toEqual([PRESET_PROGRAM_ID, custom.id]);
+    expect(list.map((program) => program.id)).toEqual([
+      PRESET_PROGRAM_ID,
+      PPL_PROGRAM_ID,
+      custom.id,
+    ]);
     expect(list[0].kind).toBe('preset');
-    expect(list[1].kind).toBe('custom');
-    expect(findResolvedProgram(PRESET_PROGRAM_ID, [custom])?.name).toBe('Full body maison');
+    expect(list[1].kind).toBe('preset');
+    expect(list[2].kind).toBe('custom');
+    expect(findResolvedProgram(PRESET_PROGRAM_ID, [custom])?.name).toBe('Push / Pull maison');
+    expect(findResolvedProgram(PPL_PROGRAM_ID, [custom])?.name).toBe(PPL_PROGRAM_NAME);
     expect(findResolvedProgram('inconnu', [custom])).toBeNull();
+  });
+
+  it('résout PPL salle : 6 séances, 3 de base puis 2e rotation pour la variante 6 jours', () => {
+    const ppl = resolvePresetProgram(PPL_PROGRAM_ID)!;
+
+    expect(ppl.id).toBe('ppl-salle');
+    expect(ppl.name).toBe('PPL salle');
+    expect(ppl.kind).toBe('preset');
+    expect(ppl.sessions.map((session) => session.id)).toEqual([
+      'push-a',
+      'pull-a',
+      'legs-a',
+      'push-b',
+      'pull-b',
+      'legs-b',
+    ]);
+    expect(ppl.sessions.map((session) => session.name)).toEqual([
+      'Push A',
+      'Pull A',
+      'Legs A',
+      'Push B',
+      'Pull B',
+      'Legs B',
+    ]);
+    expect(ppl.sessions.map((session) => session.exercises.length)).toEqual([6, 7, 6, 6, 7, 7]);
+    expect(countProgramExercises(ppl)).toBe(39);
+    expect(countProgramSets(ppl)).toBeGreaterThan(100);
+
+    const exerciseIds = new Set(
+      ppl.sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exerciseId))
+    );
+    const catalogExerciseIds = new Set(GYM_EXERCISES.map((exercise) => exercise.id));
+    // Tous les exercices de salle du PPL viennent du catalogue, et tout le catalogue de salle est utilisé.
+    const reusedIds = [
+      'lateral-raise',
+      'developpe-epaules-halteres',
+      'hammer-curl',
+      'hanging-knee-raise',
+      'hip-thrust',
+    ];
+    exerciseIds.forEach((exerciseId) => {
+      expect(catalogExerciseIds.has(exerciseId) || reusedIds.includes(exerciseId)).toBe(true);
+    });
+    catalogExerciseIds.forEach((exerciseId) => expect(exerciseIds.has(exerciseId)).toBe(true));
   });
 });
 
@@ -214,15 +270,25 @@ describe('duplication de programme', () => {
     if (!result.ok) return;
     const copy = result.programs[0];
     expect(copy.id).not.toBe(PRESET_PROGRAM_ID);
-    expect(copy.name).toBe('Full body maison (copie)');
+    expect(copy.name).toBe('Push / Pull maison (copie)');
     expect(copy.createdAt).toBe(NOW);
     expect(copy.updatedAt).toBe(NOW);
-    expect(copy.sessions.map((session) => session.id)).toEqual(['session-1', 'session-2']);
-    expect(copy.sessions.map((session) => session.name)).toEqual(['Séance A', 'Séance B']);
-    expect(copy.sessions.map((session) => session.exercises.length)).toEqual([10, 10]);
+    expect(copy.sessions.map((session) => session.id)).toEqual([
+      'session-1',
+      'session-2',
+      'session-3',
+      'session-4',
+    ]);
+    expect(copy.sessions.map((session) => session.name)).toEqual([
+      'Push A',
+      'Pull A',
+      'Push B',
+      'Pull B',
+    ]);
+    expect(copy.sessions.map((session) => session.exercises.length)).toEqual([7, 7, 7, 6]);
     expect(copy.sessions[0].exercises[0]).toEqual({
       id: 'ex-1',
-      exerciseId: 'pompes',
+      exerciseId: 'push-up',
       sets: 4,
       reps: '8-15',
       rest: 90,
@@ -577,6 +643,7 @@ describe('sélection de programme cohérente', () => {
     expect(movedDown.program?.updatedAt).toBe(NOW + 100);
     expect(resolvePrograms(movedDown.programs).map((item) => item.id)).toEqual([
       PRESET_PROGRAM_ID,
+      PPL_PROGRAM_ID,
       'prog-2',
       'prog-1',
       'prog-3',

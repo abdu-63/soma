@@ -5,7 +5,8 @@ import {
   countDone,
   exerciseFinished,
   holdElapsedMs,
-  isPresetSessionId,
+  isPresetProgramId,
+  isPresetSessionFor,
   nextExerciseIndex,
   resolveWorkoutSession,
   sessionFinished,
@@ -172,20 +173,19 @@ export function completeSession(state: AppState, now: number = Date.now()): Sess
     skipped: active.skipped.filter(Boolean).length,
   };
   const suggestion = suggestNextSession(log, state.programs);
-  const selection =
-    suggestion.programId === PRESET_PROGRAM_ID
-      ? {
-          selectedSession: isPresetSessionId(suggestion.sessionId)
-            ? suggestion.sessionId
-            : state.selectedSession,
-          selectedProgramId: suggestion.programId,
-          selectedProgramSessionId: null,
-        }
-      : {
-          selectedSession: state.selectedSession,
-          selectedProgramId: suggestion.programId,
-          selectedProgramSessionId: suggestion.sessionId,
-        };
+  const selection = isPresetProgramId(suggestion.programId)
+    ? {
+        selectedSession: isPresetSessionFor(suggestion.programId, suggestion.sessionId)
+          ? suggestion.sessionId
+          : state.selectedSession,
+        selectedProgramId: suggestion.programId,
+        selectedProgramSessionId: null,
+      }
+    : {
+        selectedSession: state.selectedSession,
+        selectedProgramId: suggestion.programId,
+        selectedProgramSessionId: suggestion.sessionId,
+      };
   return {
     state: {
       ...state,

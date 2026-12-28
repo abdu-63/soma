@@ -142,11 +142,10 @@ export function MentionsLegalesContent() {
           Propriété intellectuelle et illustrations
         </AppText>
         <AppText variant="callout" color="text2" style={{ marginTop: spacing[6], lineHeight: 20 }}>
-          Code, textes et éléments originaux : propriété de leur auteur. Les 20 illustrations
-          historiques sont adaptées de weighttraining.guide pour un usage strictement personnel ;
-          toute diffusion publique imposerait de les remplacer. Les 12 illustrations ajoutées au
-          catalogue mobile proviennent de RepDB Free Tier avec attribution visible « Exercise data
-          by RepDB (repdb.co) » ; le dataset source n’est ni versionné ni redistribué.
+          Code et textes originaux : propriété de leur auteur. Les illustrations et données
+          d’exercices proviennent de RepDB Free Tier, avec attribution visible « Exercise data by
+          RepDB (repdb.co) » ; le dataset source n’est ni versionné ni redistribué. Les
+          illustrations historiques archivées ne sont plus utilisées par l’application.
         </AppText>
       </View>
       <View testID="mentions-section-sante">

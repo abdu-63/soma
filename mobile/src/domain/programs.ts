@@ -1,5 +1,5 @@
 import { CATALOG, findCatalogExercise } from './catalog';
-import { PROGRAM, SESSION_IDS } from './program';
+import { PRESET_PROGRAMS, presetDefinition } from './presets';
 import {
   MAX_EXERCISE_REPS_LENGTH,
   MAX_EXERCISE_REST_SEC,
@@ -10,7 +10,7 @@ import {
   MAX_SESSIONS_PER_PROGRAM,
   MAX_USER_PROGRAMS,
   PRESET_PROGRAM_ID,
-  PRESET_PROGRAM_NAME,
+  isPresetProgramId,
 } from './types';
 import type {
   CustomProgram,
@@ -30,9 +30,9 @@ export const PROGRAM_ERRORS = {
   maxExercises: `La limite de ${MAX_EXERCISES_PER_SESSION} exercices par séance est atteinte.`,
   programNotFound: 'Programme introuvable.',
   sessionNotFound: 'Séance introuvable.',
-  presetReadOnly: 'Le programme « Full body maison » ne peut pas être modifié.',
-  presetNotRenamable: 'Le programme « Full body maison » ne peut pas être renommé.',
-  presetNotDeletable: 'Le programme « Full body maison » ne peut pas être supprimé.',
+  presetReadOnly: 'Un programme prédéfini ne peut pas être modifié.',
+  presetNotRenamable: 'Un programme prédéfini ne peut pas être renommé.',
+  presetNotDeletable: 'Un programme prédéfini ne peut pas être supprimé.',
   lastSession: 'Un programme doit conserver au moins une séance.',
   activeWorkoutLocked:
     'Termine ou abandonne la séance en cours avant de changer de programme ou de séance.',
@@ -196,26 +196,27 @@ export function nextExerciseId(exercises: readonly CustomProgramExercise[]): str
   return nextExerciseRowId(exercises);
 }
 
-/** Le programme historique « Full body maison » A/B, résolu depuis `PROGRAM`. */
-export function resolvePresetProgram(): ResolvedProgram {
+/** Programme prédéfini (Push / Pull maison par défaut, ou PPL salle) résolu depuis sa définition. */
+export function resolvePresetProgram(
+  programId: string = PRESET_PROGRAM_ID
+): ResolvedProgram | null {
+  const definition = presetDefinition(programId);
+  if (!definition) return null;
   return {
-    id: PRESET_PROGRAM_ID,
-    name: PRESET_PROGRAM_NAME,
+    id: definition.id,
+    name: definition.name,
     kind: 'preset',
-    sessions: SESSION_IDS.map((sessionId) => {
-      const session = PROGRAM[sessionId];
-      return {
-        id: sessionId,
-        name: session.title,
-        exercises: session.exercises.map((exercise) => ({
-          id: `${sessionId}:${exercise.id}`,
-          exerciseId: exercise.id,
-          sets: exercise.sets,
-          reps: exercise.reps,
-          rest: exercise.rest,
-        })),
-      };
-    }),
+    sessions: definition.sessions.map((session) => ({
+      id: session.id,
+      name: session.title,
+      exercises: session.exercises.map((exercise) => ({
+        id: `${session.id}:${exercise.id}`,
+        exerciseId: exercise.id,
+        sets: exercise.sets,
+        reps: exercise.reps,
+        rest: exercise.rest,
+      })),
+    })),
     createdAt: null,
     updatedAt: null,
   };
@@ -236,16 +237,19 @@ export function toResolvedProgram(program: CustomProgram): ResolvedProgram {
   };
 }
 
-/** Liste unifiée : le programme prédéfini en tête, puis les programmes personnalisés. */
+/** Liste unifiée : les programmes prédéfinis en tête, puis les programmes personnalisés. */
 export function resolvePrograms(programs: readonly CustomProgram[]): ResolvedProgram[] {
-  return [resolvePresetProgram(), ...programs.map(toResolvedProgram)];
+  const presets = PRESET_PROGRAMS.map((preset) => resolvePresetProgram(preset.id)).filter(
+    (program): program is ResolvedProgram => program !== null
+  );
+  return [...presets, ...programs.map(toResolvedProgram)];
 }
 
 export function findResolvedProgram(
   programId: string,
   programs: readonly CustomProgram[]
 ): ResolvedProgram | null {
-  if (programId === PRESET_PROGRAM_ID) return resolvePresetProgram();
+  if (isPresetProgramId(programId)) return resolvePresetProgram(programId);
   const program = programs.find((candidate) => candidate.id === programId);
   return program ? toResolvedProgram(program) : null;
 }
@@ -317,7 +321,7 @@ export function renameProgram(
   rawName: string,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetNotRenamable);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetNotRenamable);
   const validated = validateProgramName(rawName);
   if (!validated.ok) return fail(validated.error);
   const index = programs.findIndex((program) => program.id === programId);
@@ -333,7 +337,7 @@ export function deleteProgram(
   programs: readonly CustomProgram[],
   programId: string
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetNotDeletable);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetNotDeletable);
   const index = programs.findIndex((program) => program.id === programId);
   if (index < 0) return fail(PROGRAM_ERRORS.programNotFound);
   return succeed(programs.filter((program) => program.id !== programId));
@@ -345,7 +349,7 @@ export function moveProgram(
   direction: ProgramMoveDirection,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const index = programs.findIndex((program) => program.id === programId);
   if (index < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[index];
@@ -366,7 +370,7 @@ export function addSession(
   programId: string,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const index = programs.findIndex((program) => program.id === programId);
   if (index < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[index];
@@ -393,7 +397,7 @@ export function duplicateSession(
   sessionId: string,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const programIndex = programs.findIndex((program) => program.id === programId);
   if (programIndex < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[programIndex];
@@ -424,7 +428,7 @@ export function deleteSession(
   sessionId: string,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const programIndex = programs.findIndex((program) => program.id === programId);
   if (programIndex < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[programIndex];
@@ -447,7 +451,7 @@ export function moveSession(
   direction: ProgramMoveDirection,
   now: number = Date.now()
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const programIndex = programs.findIndex((program) => program.id === programId);
   if (programIndex < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[programIndex];
@@ -476,8 +480,8 @@ export function reconcileProgramSelection(
   selectedProgramId: string,
   selectedProgramSessionId: string | null
 ): { selectedProgramId: string; selectedProgramSessionId: string | null } {
-  if (selectedProgramId === PRESET_PROGRAM_ID) {
-    return { selectedProgramId: PRESET_PROGRAM_ID, selectedProgramSessionId: null };
+  if (isPresetProgramId(selectedProgramId)) {
+    return { selectedProgramId, selectedProgramSessionId: null };
   }
   const program = programs.find((candidate) => candidate.id === selectedProgramId);
   if (!program) {
@@ -539,7 +543,7 @@ function locateCustomSession(
   programId: string,
   sessionId: string
 ): SessionLocationResult {
-  if (programId === PRESET_PROGRAM_ID) {
+  if (isPresetProgramId(programId)) {
     return { ok: false, error: PROGRAM_ERRORS.presetReadOnly };
   }
   const programIndex = programs.findIndex((program) => program.id === programId);
@@ -847,7 +851,7 @@ export function createSession(
   now: number = Date.now(),
   catalog: readonly Exercise[] = CATALOG
 ): ProgramOperationResult {
-  if (programId === PRESET_PROGRAM_ID) return fail(PROGRAM_ERRORS.presetReadOnly);
+  if (isPresetProgramId(programId)) return fail(PROGRAM_ERRORS.presetReadOnly);
   const programIndex = programs.findIndex((program) => program.id === programId);
   if (programIndex < 0) return fail(PROGRAM_ERRORS.programNotFound);
   const current = programs[programIndex];

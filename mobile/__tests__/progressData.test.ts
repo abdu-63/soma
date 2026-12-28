@@ -151,21 +151,25 @@ describe('progressData', () => {
       { text: 'Semaine bouclée.', strong: true },
       { text: ' Beau rythme : garde une journée de repos avant la prochaine séance.' },
     ]);
-    expect(weekMessage(2, true)).toEqual([
+    expect(weekMessage(3, true)).toEqual([
       { text: 'Plus qu’une séance', strong: true },
-      { text: ' pour boucler tes 3 séances de la semaine.' },
+      { text: ' pour boucler tes 4 séances de la semaine.' },
+    ]);
+    expect(weekMessage(2, true)).toEqual([
+      { text: 'Bien lancé.', strong: true },
+      { text: ' Encore 2 séances pour atteindre ton objectif de 4 séances.' },
     ]);
     expect(weekMessage(1, true)).toEqual([
       { text: 'Bien lancé.', strong: true },
-      { text: ' Encore 2 séances pour atteindre ton objectif hebdo.' },
+      { text: ' Encore 3 séances pour atteindre ton objectif hebdo.' },
     ]);
     expect(weekMessage(0, true)).toEqual([
       { text: 'Nouvelle semaine.', strong: true },
-      { text: ' Trois séances suffisent pour tenir le rythme.' },
+      { text: ' 4 séances suffisent pour tenir le rythme.' },
     ]);
     expect(weekMessage(0, false)).toEqual([
       { text: 'On commence ?', strong: true },
-      { text: ' Trois séances par semaine suffisent pour lancer la machine.' },
+      { text: ' 4 séances par semaine suffisent pour lancer la machine.' },
     ]);
   });
 

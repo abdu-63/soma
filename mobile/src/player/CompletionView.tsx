@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PRESET_PROGRAM_ID, fmtDuration, logSessionTitle, suggestNextSession } from '@/domain';
+import { fmtDuration, isPresetProgramId, logSessionTitle, suggestNextSession } from '@/domain';
 import type { CustomProgram, WorkoutLog } from '@/domain';
 import { useTheme } from '@/theme';
 import { AppText, Button, ProgressRing, Surface } from '@/ui';
@@ -60,10 +60,9 @@ export function CompletionView({ log, programs = [], onDone }: CompletionViewPro
   const sessionTitle = logSessionTitle(log);
   const next = suggestNextSession(log, programs);
   const when = formatFinishedWhen(log.finishedAt);
-  const summary =
-    log.programId === PRESET_PROGRAM_ID
-      ? `${sessionTitle} terminée · ${when}`
-      : `${sessionTitle} terminée · ${log.programName} · ${when}`;
+  const summary = isPresetProgramId(log.programId)
+    ? `${sessionTitle} terminée · ${when}`
+    : `${sessionTitle} terminée · ${log.programName} · ${when}`;
 
   const badgeScale = useSharedValue(reduceMotion ? 1 : 0.55);
 

@@ -7,132 +7,325 @@
 
   // Clé historique conservée telle quelle pour ne pas perdre les séances déjà enregistrées.
   const STORAGE_KEY = 'fullbody.v1';
-  const WEEK_GOAL = 3;
+  const WEEK_GOAL = 4;
   const REST_CIRCUMFERENCE = 2 * Math.PI * 96;
   const HOLD_CIRCUMFERENCE = 2 * Math.PI * 52;
   const HERO_RING_CIRCUMFERENCE = 2 * Math.PI * 32;
 
+  // Programmes prédéfinis : chaque séance a un identifiant unique tous programmes confondus.
+  const PROGRAM_DEFS = [
+    {
+      id: 'full-body-maison',
+      name: 'Push / Pull maison',
+      note: '4 séances par semaine, 5 min d’échauffement · repos 60–90 s (2–3 min sur les tractions)',
+      sessionIds: ['A', 'B', 'C', 'D'],
+      tips: [
+        'Échauffement de <strong>5 min</strong> avant chaque séance.',
+        'Repos de <strong>60 à 90 s</strong>, et de 2 à 3 min sur les tractions.',
+        'Garde <strong>1 à 2 reps en réserve</strong> à chaque série.',
+        'Tractions : quand 6 × 1 est facile, passe à 6 × 2 puis 5 × 3. Teste ton maximum toutes les 2 semaines au début de Pull A.',
+      ],
+    },
+    {
+      id: 'ppl-salle',
+      name: 'PPL salle',
+      note: '3 jours : Push A · Pull A · Legs A — 6 jours : ajoute Push B · Pull B · Legs B · 5 min d’échauffement',
+      sessionIds: ['push-a', 'pull-a', 'legs-a', 'push-b', 'pull-b', 'legs-b'],
+      tips: [
+        'Échauffement de <strong>5 à 10 min</strong> (cardio léger + séries à vide) avant chaque séance.',
+        '<strong>3 jours par semaine</strong> : Push A, Pull A, Legs A. <strong>6 jours</strong> : ajoute Push B, Pull B, Legs B.',
+        'Repos de <strong>60 à 90 s</strong> sur l’isolation, 2 à 3 min sur squat, soulevé de terre et développé couché.',
+        'Garde <strong>1 à 2 reps en réserve</strong> et augmente les charges progressivement, priorité à la technique.',
+      ],
+    },
+  ];
+  const ALL_SESSION_IDS = PROGRAM_DEFS.flatMap((program) => program.sessionIds);
+  const EXERCISES = {
+    'push-up': {
+      id: 'push-up', name: 'Pompes', muscles: 'Pectoraux (portion moyenne) · triceps · deltoïde antérieur', sets: 4, reps: '8-15', rest: 90,
+      tip: 'Corps gainé, coudes à 45°.', img: 'assets/push-up-start.webp', imgPeak: 'assets/push-up-peak.webp', alt: 'Pompes au poids du corps, vue de profil',
+    },
+    'decline-push-up': {
+      id: 'decline-push-up', name: 'Pompes déclinées', muscles: 'Haut des pectoraux · deltoïde antérieur · triceps', sets: 3, reps: '8-12', rest: 90,
+      tip: 'Pieds sur une chaise.', img: 'assets/decline-push-up-start.webp', imgPeak: 'assets/decline-push-up-peak.webp', alt: 'Pompes déclinées pieds surélevés sur une chaise, vue de profil',
+    },
+    'bench-dips': {
+      id: 'bench-dips', name: 'Dips entre chaises', muscles: 'Triceps · bas des pectoraux', sets: 3, reps: '6-12', rest: 90,
+      tip: 'Mains sur une chaise derrière toi, pieds sur l’autre ; épaules basses.', img: 'assets/bench-dips-start.webp', imgPeak: 'assets/bench-dips-peak.webp', alt: 'Dips entre deux chaises, mains derrière le dos',
+    },
+    'diamond-push-ups': {
+      id: 'diamond-push-ups', name: 'Pompes diamant', muscles: 'Triceps (latéral, médial) · pectoraux', sets: 3, reps: '6-12', rest: 90,
+      tip: 'Mains rapprochées sous la poitrine.', img: 'assets/diamond-push-ups-start.webp', imgPeak: 'assets/diamond-push-ups-peak.webp', alt: 'Pompes diamant, mains rapprochées sous la poitrine',
+    },
+    'lateral-raise': {
+      id: 'lateral-raise', name: 'Élévations latérales', muscles: 'Deltoïde latéral', sets: 3, reps: '12-20 par bras', rest: 60,
+      tip: 'Un bras à la fois, monte jusqu’à l’horizontale.', img: 'assets/lateral-raise-start.webp', imgPeak: 'assets/lateral-raise-peak.webp', alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
+    },
+    'lying-leg-raise': {
+      id: 'lying-leg-raise', name: 'Relevés de jambes', muscles: 'Abdos (accent bas)', sets: 3, reps: '10-15', rest: 60,
+      tip: 'Bas du dos plaqué au sol.', img: 'assets/lying-leg-raise-start.webp', imgPeak: 'assets/lying-leg-raise-peak.webp', alt: 'Relevés de jambes allongé au sol',
+    },
+    'reverse-crunches': {
+      id: 'reverse-crunches', name: 'Crunch inversé', muscles: 'Abdos (accent bas)', sets: 3, reps: '10-15', rest: 60,
+      tip: 'Décolle le bassin sans élan.', img: 'assets/reverse-crunches-start.webp', imgPeak: 'assets/reverse-crunches-peak.webp', alt: 'Crunch inversé, bassin décollé du sol',
+    },
+    'dead-hang': {
+      id: 'dead-hang', name: 'Suspension à la barre', muscles: 'Poigne · avant-bras', sets: 2, reps: '20 s', rest: 60,
+      tip: 'Bras tendus.', img: 'assets/dead-hang-main.webp', alt: 'Suspension à la barre fixe, bras tendus',
+    },
+    'scapular-pull-ups': {
+      id: 'scapular-pull-ups', name: 'Tractions scapulaires', muscles: 'Bas des trapèzes', sets: 2, reps: '8', rest: 60,
+      tip: 'Bras tendus, abaisse les omoplates.', img: 'assets/scapular-pull-ups-start.webp', imgPeak: 'assets/scapular-pull-ups-peak.webp', alt: 'Tractions scapulaires à la barre, omoplates abaissées',
+    },
+    'pull-up': {
+      id: 'pull-up', name: 'Tractions', muscles: 'Grand dorsal · biceps', sets: 6, reps: '1', rest: 150,
+      tip: 'Répétitions propres, repos 2 à 3 min.', img: 'assets/pull-up-start.webp', imgPeak: 'assets/pull-up-peak.webp', alt: 'Tractions à la barre fixe, vue de dos',
+    },
+    'negative-pull-ups': {
+      id: 'negative-pull-ups', name: 'Tractions négatives', muscles: 'Dos · biceps', sets: 3, reps: '3', rest: 150,
+      tip: 'Monte avec une chaise, descends en 5 s. Repos 2 à 3 min.', img: 'assets/negative-pull-ups-start.webp', imgPeak: 'assets/negative-pull-ups-peak.webp', alt: 'Tractions négatives à la barre fixe',
+    },
+    'inverted-row': {
+      id: 'inverted-row', name: 'Rowing inversé sous une table', muscles: 'Milieu du dos · biceps', sets: 4, reps: '6-12', rest: 90,
+      tip: 'Vérifie que la table ne bascule pas.', img: 'assets/inverted-row-start.webp', imgPeak: 'assets/inverted-row-peak.webp', alt: 'Rowing inversé sous une table, corps gainé',
+    },
+    'bicep-curl': {
+      id: 'bicep-curl', name: 'Curl haltère', muscles: 'Biceps', sets: 3, reps: '12-20 par bras', rest: 60,
+      tip: 'Coudes fixes, descente lente.', img: 'assets/bicep-curl-start.webp', imgPeak: 'assets/bicep-curl-peak.webp', alt: 'Curl biceps avec un haltère, vue de face',
+    },
+    'hollow-body-hold': {
+      id: 'hollow-body-hold', name: 'Hollow hold', muscles: 'Abdos profonds', sets: 3, reps: '20-30 s', rest: 60,
+      tip: 'Bas du dos plaqué au sol.', img: 'assets/hollow-body-hold-main.webp', alt: 'Hollow hold allongé sur le dos, jambes et bras tendus',
+    },
+    'pike-push-ups': {
+      id: 'pike-push-ups', name: 'Pike push-ups', muscles: 'Deltoïde antérieur · triceps', sets: 3, reps: '6-10', rest: 90,
+      tip: 'Fesses en l’air, tête vers le sol.', img: 'assets/pike-push-ups-start.webp', imgPeak: 'assets/pike-push-ups-peak.webp', alt: 'Pike push-ups, bassin haut et tête vers le sol',
+    },
+    'archer-push-ups': {
+      id: 'archer-push-ups', name: 'Pompes archer', muscles: 'Pectoraux · triceps', sets: 3, reps: '4-8 par côté', rest: 90,
+      tip: 'Un bras travaille, l’autre reste tendu.', img: 'assets/archer-push-ups-start.webp', imgPeak: 'assets/archer-push-ups-peak.webp', alt: 'Pompes archer, un bras fléchi et l’autre tendu',
+    },
+    'single-arm-dumbbell-overhead-tricep-extension': {
+      id: 'single-arm-dumbbell-overhead-tricep-extension', name: 'Extension triceps au-dessus de la tête', muscles: 'Triceps (chef long)', sets: 3, reps: '12-20 par bras', rest: 60,
+      tip: 'Coude près de la tête.', img: 'assets/single-arm-dumbbell-overhead-tricep-extension-start.webp', imgPeak: 'assets/single-arm-dumbbell-overhead-tricep-extension-peak.webp', alt: 'Extension triceps unilatérale au-dessus de la tête avec un haltère',
+    },
+    'russian-twist': {
+      id: 'russian-twist', name: 'Rotation russe', muscles: 'Obliques', sets: 3, reps: '12-16 par côté', rest: 60,
+      tip: 'Dos droit.', img: 'assets/russian-twist-start.webp', imgPeak: 'assets/russian-twist-peak.webp', alt: 'Rotation russe assis au sol, buste tourné de côté',
+    },
+    'side-plank': {
+      id: 'side-plank', name: 'Gainage latéral', muscles: 'Obliques', sets: 3, reps: '30 s par côté', rest: 60,
+      tip: 'Hanches hautes.', img: 'assets/side-plank-main.webp', alt: 'Gainage latéral sur l’avant-bras, hanches hautes',
+    },
+    'assisted-pull-ups': {
+      id: 'assisted-pull-ups', name: 'Tractions assistées', muscles: 'Grand dorsal · biceps', sets: 4, reps: '5-8', rest: 90,
+      tip: 'Un pied sur une chaise (l’image montre une machine).', img: 'assets/assisted-pull-ups-start.webp', imgPeak: 'assets/assisted-pull-ups-peak.webp', alt: 'Tractions assistées à la barre',
+    },
+    'dumbbell-reverse-fly': {
+      id: 'dumbbell-reverse-fly', name: 'Oiseau haltère', muscles: 'Deltoïde postérieur · trapèzes', sets: 3, reps: '12-20 par bras', rest: 60,
+      tip: 'Un bras à la fois, buste penché.', img: 'assets/dumbbell-reverse-fly-start.webp', imgPeak: 'assets/dumbbell-reverse-fly-peak.webp', alt: 'Oiseau haltère un bras, buste penché',
+    },
+    'y-au-sol': {
+      id: 'y-au-sol', name: 'Y au sol', muscles: 'Bas des trapèzes', sets: 3, reps: '12', rest: 45,
+      tip: 'Allongé sur le ventre, lève les bras tendus en Y.', alt: 'Y au sol allongé sur le ventre, bras levés en Y',
+    },
+    'hammer-curl': {
+      id: 'hammer-curl', name: 'Curl marteau', muscles: 'Brachial · avant-bras', sets: 3, reps: '12-20 par bras', rest: 60,
+      tip: 'Pouce vers le haut.', img: 'assets/hammer-curl-start.webp', imgPeak: 'assets/hammer-curl-peak.webp', alt: 'Curl marteau avec un haltère, prise neutre',
+    },
+    'hanging-knee-raise': {
+      id: 'hanging-knee-raise', name: 'Relevés de genoux suspendu', muscles: 'Abdos', sets: 3, reps: '6-12', rest: 60,
+      tip: 'Sans balancer.', img: 'assets/hanging-knee-raise-start.webp', imgPeak: 'assets/hanging-knee-raise-peak.webp', alt: 'Relevés de genoux suspendu à la barre fixe',
+    },
+    'developpe-epaules-halteres': {
+      id: 'developpe-epaules-halteres', name: 'Développé épaules haltères', muscles: 'Deltoïde antérieur · deltoïde latéral · triceps', sets: 3, reps: '10-12', rest: 60,
+      tip: 'Debout ou assis, haltères à hauteur d’épaules, paumes vers l’avant. Pousse au-dessus de la tête sans cambrer le bas du dos, puis redescends lentement jusqu’aux oreilles.',
+      img: 'assets/developpe-epaules-halteres.webp', alt: 'Développé épaules avec deux haltères, bras tendus au-dessus de la tête',
+    },
+    'hip-thrust': {
+      id: 'hip-thrust', name: 'Hip thrust sur banc', muscles: 'Grand fessier · ischio-jambiers · quadriceps', sets: 3, reps: '12-15', rest: 60,
+      tip: 'Haut du dos en appui sur le banc, pieds à plat largeur de hanches, menton légèrement rentré. Monte le bassin jusqu’à l’alignement par un verrouillage des fessiers, marque une pause, redescends.',
+      img: 'assets/hip-thrust.webp', alt: 'Hip thrust, haut du dos sur un banc, bassin poussé vers le haut',
+    },
+    "bench-press": {"id":"bench-press","name":"Développé couché à la barre","muscles":"Pectoraux (portion moyenne) · deltoïde antérieur · triceps","muscleGroups":["pectoraux","epaules","triceps"],"equipment":"barbell","level":"intermediaire","sets":4,"reps":"6-10","rest":150,"tip":"Allongé sur le banc, pieds ancrés au sol, omoplates serrées et poitrine haute. Descends la barre au niveau des tétons, coudes à environ 45°, puis pousse sans rebondir.","img":"assets/bench-press-start.webp","imgPeak":"assets/bench-press-peak.webp","alt":"Développé couché à la barre sur banc plat, vue de profil"},
+    "incline-db-press": {"id":"incline-db-press","name":"Développé incliné aux haltères","muscles":"Haut des pectoraux · deltoïde antérieur · triceps","muscleGroups":["pectoraux","epaules","triceps"],"equipment":"dumbbell","level":"intermediaire","sets":3,"reps":"8-12","rest":90,"tip":"Banc incliné à 30°, haltères au-dessus des épaules. Descends jusqu’à ce que les coudes soient au niveau de la poitrine, puis pousse vers le haut en gardant les omoplates serrées.","img":"assets/incline-db-press-start.webp","imgPeak":"assets/incline-db-press-peak.webp","alt":"Développé incliné aux haltères sur banc incliné"},
+    "cable-fly": {"id":"cable-fly","name":"Écarté à la poulie","muscles":"Pectoraux (portion moyenne) · deltoïde antérieur","muscleGroups":["pectoraux","epaules"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"12-15","rest":60,"tip":"Poulies réglées à hauteur de poitrine, une jambe devant pour la stabilité. Bras légèrement fléchis, ramène les poignées devant toi en serrant la poitrine, puis ouvre lentement sans dépasser les épaules.","img":"assets/cable-fly-start.webp","imgPeak":"assets/cable-fly-peak.webp","alt":"Écarté à la poulie, poignées ramenées devant la poitrine"},
+    "tricep-pushdown": {"id":"tricep-pushdown","name":"Extension triceps à la poulie","muscles":"Triceps (chef latéral et médial)","muscleGroups":["triceps"],"equipment":"cable","level":"debutant","sets":3,"reps":"10-15","rest":60,"tip":"Coudes collés au buste, avant-bras partant de l’horizontale. Pousse la barre ou la corde jusqu’à tendre les bras sans bouger les coudes, puis remonte lentement.","img":"assets/tricep-pushdown-start.webp","imgPeak":"assets/tricep-pushdown-peak.webp","alt":"Extension triceps à la poulie haute, coudes fixes"},
+    "incline-bench-press": {"id":"incline-bench-press","name":"Développé incliné à la barre","muscles":"Haut des pectoraux · deltoïde antérieur · triceps","muscleGroups":["pectoraux","epaules","triceps"],"equipment":"barbell","level":"intermediaire","sets":4,"reps":"6-10","rest":120,"tip":"Banc incliné à 30°, mains un peu plus larges que les épaules. Descends la barre au niveau du haut des pectoraux, coudes sous la barre, puis pousse sans décoller les fessiers.","img":"assets/incline-bench-press-start.webp","imgPeak":"assets/incline-bench-press-peak.webp","alt":"Développé incliné à la barre sur banc incliné"},
+    "db-bench-press": {"id":"db-bench-press","name":"Développé couché aux haltères","muscles":"Pectoraux (portion moyenne) · deltoïde antérieur · triceps","muscleGroups":["pectoraux","epaules","triceps"],"equipment":"dumbbell","level":"intermediaire","sets":3,"reps":"8-12","rest":90,"tip":"Haltères de chaque côté de la poitrine, paumes vers les pieds. Pousse vers le haut en rapprochant légèrement les haltères sans les entrechoquer, puis redescends en contrôlant.","img":"assets/db-bench-press-start.webp","imgPeak":"assets/db-bench-press-peak.webp","alt":"Développé couché aux haltères sur banc plat"},
+    "machine-shoulder-press": {"id":"machine-shoulder-press","name":"Développé épaules à la machine","muscles":"Deltoïde antérieur · deltoïde latéral · triceps","muscleGroups":["epaules","triceps"],"equipment":"machine","level":"debutant","sets":3,"reps":"10-12","rest":90,"tip":"Dossier bien calé, poignées à hauteur d’épaules. Pousse jusqu’à tendre les bras sans verrouiller brutalement les coudes, puis redescends jusqu’à la position de départ.","img":"assets/machine-shoulder-press-start.webp","imgPeak":"assets/machine-shoulder-press-peak.webp","alt":"Développé épaules assis à la machine guidée"},
+    "cable-lateral-raise": {"id":"cable-lateral-raise","name":"Élévations latérales à la poulie","muscles":"Deltoïde latéral · deltoïde antérieur · trapèzes","muscleGroups":["epaules"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"12-15","rest":60,"tip":"Poulie réglée au plus bas, poignée tenue côté opposé devant la hanche. Monte le bras à l’horizontale en gardant le coude légèrement fléchi, puis redescends lentement sans laisser la poulie tirer.","img":"assets/cable-lateral-raise-start.webp","imgPeak":"assets/cable-lateral-raise-peak.webp","alt":"Élévation latérale à la poulie basse, bras levé à l’horizontale"},
+    "close-grip-bench-press": {"id":"close-grip-bench-press","name":"Développé couché prise serrée","muscles":"Triceps · deltoïde antérieur · pectoraux","muscleGroups":["triceps","epaules","pectoraux"],"equipment":"barbell","level":"intermediaire","sets":3,"reps":"8-12","rest":90,"tip":"Mains à largeur d’épaules sur la barre, coudes près du buste. Descends la barre au niveau du bas des pectoraux, puis pousse en gardant les coudes rentrés.","img":"assets/close-grip-bench-press-start.webp","imgPeak":"assets/close-grip-bench-press-peak.webp","alt":"Développé couché prise serrée à la barre"},
+    "lat-pulldown": {"id":"lat-pulldown","name":"Tirage vertical à la poulie","muscles":"Grand dorsal · biceps · rhomboïdes · deltoïde postérieur","muscleGroups":["dos","biceps","epaules"],"equipment":"cable","level":"debutant","sets":4,"reps":"8-12","rest":90,"tip":"Cuisse calée sous les boudins, prise plus large que les épaules. Tire la barre vers le haut des pectoraux en amenant les coudes vers le bas et l’arrière, puis remonte lentement en tendant les bras.","img":"assets/lat-pulldown-start.webp","imgPeak":"assets/lat-pulldown-peak.webp","alt":"Tirage vertical à la poulie, barre tirée vers la poitrine"},
+    "barbell-row": {"id":"barbell-row","name":"Rowing barre buste penché","muscles":"Grand dorsal · rhomboïdes · biceps · deltoïde postérieur","muscleGroups":["dos","biceps","epaules","lombaires"],"equipment":"barbell","level":"intermediaire","sets":4,"reps":"8-10","rest":120,"tip":"Buste penché à 45°, dos plat, genoux légèrement fléchis. Tire la barre vers le nombril en serrant les omoplates, coudes vers l’arrière, puis redescends sans arrondir le dos.","img":"assets/barbell-row-start.webp","imgPeak":"assets/barbell-row-peak.webp","alt":"Rowing barre buste penché, barre tirée vers le nombril"},
+    "seated-cable-row": {"id":"seated-cable-row","name":"Tirage horizontal à la poulie","muscles":"Grand dorsal · rhomboïdes · biceps · deltoïde postérieur","muscleGroups":["dos","biceps","epaules"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"10-12","rest":90,"tip":"Assis, pieds calés, dos droit et buste légèrement incliné vers l’avant. Tire la poignée vers le nombril en ramenant les coudes près du corps, puis tends les bras en laissant les omoplates s’ouvrir.","img":"assets/seated-cable-row-start.webp","imgPeak":"assets/seated-cable-row-peak.webp","alt":"Tirage horizontal assis à la poulie, poignée tirée vers le ventre"},
+    "face-pull": {"id":"face-pull","name":"Face pull à la poulie","muscles":"Deltoïde postérieur · rhomboïdes · trapèzes","muscleGroups":["epaules","dos"],"equipment":"cable","level":"debutant","sets":3,"reps":"12-15","rest":60,"tip":"Poulie à hauteur du visage, corde en prise neutre. Tire vers le front en écartant les mains et en amenant les coudes haut, puis reviens lentement sans hausser les épaules.","img":"assets/face-pull-start.webp","imgPeak":"assets/face-pull-peak.webp","alt":"Face pull à la poulie haute, corde tirée vers le visage"},
+    "ez-bar-curl": {"id":"ez-bar-curl","name":"Curl à la barre EZ","muscles":"Biceps · brachial · avant-bras","muscleGroups":["biceps","avant-bras"],"equipment":"barbell","level":"debutant","sets":3,"reps":"8-12","rest":60,"tip":"Debout, prise serrée sur les barres inclinées de la barre EZ, coudes collés au buste. Monte la barre jusqu’à la poitrine sans balancer le buste, puis redescends en 2 à 3 secondes.","img":"assets/ez-bar-curl-start.webp","imgPeak":"assets/ez-bar-curl-peak.webp","alt":"Curl biceps à la barre EZ, coudes fixes"},
+    "close-grip-lat-pulldown": {"id":"close-grip-lat-pulldown","name":"Tirage vertical prise serrée","muscles":"Grand dorsal · biceps · brachial · deltoïde postérieur","muscleGroups":["dos","biceps","epaules"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"8-12","rest":90,"tip":"Prise neutre serrée sur la poignée en V. Tire vers le haut des pectoraux en gardant le buste légèrement incliné en arrière, coudes vers le bas, puis remonte en contrôlant l’étirement.","img":"assets/close-grip-lat-pulldown-start.webp","imgPeak":"assets/close-grip-lat-pulldown-peak.webp","alt":"Tirage vertical prise serrée en prise neutre"},
+    "single-arm-db-row": {"id":"single-arm-db-row","name":"Rowing haltère un bras","muscles":"Grand dorsal · rhomboïdes · biceps · deltoïde postérieur","muscleGroups":["dos","biceps","epaules"],"equipment":"dumbbell","level":"intermediaire","sets":3,"reps":"8-12 par bras","rest":90,"tip":"Une main et un genou en appui sur le banc, dos plat. Tire l’haltère vers la hanche en ramenant le coude près du corps, puis redescends lentement sans tourner le buste.","img":"assets/single-arm-db-row-start.webp","imgPeak":"assets/single-arm-db-row-peak.webp","alt":"Rowing haltère un bras en appui sur le banc"},
+    "chest-supported-db-row": {"id":"chest-supported-db-row","name":"Rowing haltères sur banc incliné","muscles":"Grand dorsal · rhomboïdes · biceps · deltoïde postérieur","muscleGroups":["dos","biceps","epaules"],"equipment":"dumbbell","level":"intermediaire","sets":3,"reps":"10-12","rest":90,"tip":"Banc incliné à 30 ou 45°, poitrine en appui et haltères pendant bras tendus. Tire les coudes vers l’arrière en serrant les omoplates, puis redescends sans décoller la poitrine.","img":"assets/chest-supported-db-row-start.webp","imgPeak":"assets/chest-supported-db-row-peak.webp","alt":"Rowing haltères sur banc incliné, poitrine en appui"},
+    "straight-arm-pulldown": {"id":"straight-arm-pulldown","name":"Pull-over à la poulie, bras tendus","muscles":"Grand dorsal · deltoïde postérieur · triceps","muscleGroups":["dos","epaules","triceps"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"12-15","rest":60,"tip":"Debout, poulie haute, bras quasi tendus et légèrement fléchis. Abaisse la barre jusqu’aux cuisses en contractant les dorsaux, puis remonte lentement sans plier les coudes.","img":"assets/straight-arm-pulldown-start.webp","imgPeak":"assets/straight-arm-pulldown-peak.webp","alt":"Pull-over à la poulie haute, bras tendus jusqu’aux cuisses"},
+    "machine-reverse-fly": {"id":"machine-reverse-fly","name":"Oiseau à la machine","muscles":"Deltoïde postérieur · rhomboïdes · trapèzes","muscleGroups":["epaules","dos"],"equipment":"machine","level":"debutant","sets":3,"reps":"12-15","rest":60,"tip":"Poitrine contre le dossier, poignées devant toi. Ouvre les bras vers l’arrière en serrant les omoplates, puis reviens lentement sans laisser les poids retomber.","img":"assets/machine-reverse-fly-start.webp","imgPeak":"assets/machine-reverse-fly-peak.webp","alt":"Oiseau à la machine, bras ouverts vers l’arrière"},
+    "incline-db-curl": {"id":"incline-db-curl","name":"Curl incliné aux haltères","muscles":"Biceps · brachial","muscleGroups":["biceps","avant-bras"],"equipment":"dumbbell","level":"intermediaire","sets":3,"reps":"10-12","rest":60,"tip":"Assis sur un banc incliné à 45°, bras pendants le long du dossier. Monte les haltères sans avancer les coudes, puis redescends complètement pour étirer le biceps.","img":"assets/incline-db-curl-start.webp","imgPeak":"assets/incline-db-curl-peak.webp","alt":"Curl incliné aux haltères sur banc incliné"},
+    "cable-curl": {"id":"cable-curl","name":"Curl à la poulie","muscles":"Biceps · brachial","muscleGroups":["biceps","avant-bras"],"equipment":"cable","level":"debutant","sets":3,"reps":"10-15","rest":60,"tip":"Poulie au plus bas, barre tenue en supination, coudes collés au buste. Monte la barre jusqu’à la poitrine, puis résiste à la redescente pour garder une tension continue.","img":"assets/cable-curl-start.webp","imgPeak":"assets/cable-curl-peak.webp","alt":"Curl biceps à la poulie basse"},
+    "barbell-squat": {"id":"barbell-squat","name":"Squat à la barre","muscles":"Quadriceps · grand fessier · ischio-jambiers · lombaires","muscleGroups":["quadriceps","fessiers","ischio-jambiers","lombaires"],"equipment":"barbell","level":"intermediaire","sets":4,"reps":"6-10","rest":150,"tip":"Barre posée sur le haut des trapèzes, pieds largeur d’épaules, pointes légèrement ouvertes. Descends comme pour t’asseoir en poussant les genoux vers l’extérieur, cuisses au moins parallèles, puis remonte dans les talons.","img":"assets/barbell-squat-start.webp","imgPeak":"assets/barbell-squat-peak.webp","alt":"Squat à la barre sur les épaules, vue de trois quarts"},
+    "leg-press": {"id":"leg-press","name":"Presse à cuisses","muscles":"Quadriceps · grand fessier · ischio-jambiers","muscleGroups":["quadriceps","fessiers","ischio-jambiers"],"equipment":"machine","level":"debutant","sets":3,"reps":"10-12","rest":120,"tip":"Pieds largeur d’épaules sur le plateau, dos et bassin plaqués contre le dossier. Descends jusqu’à plier les genoux à 90° sans décoller les fessiers, puis pousse sans verrouiller les genoux.","img":"assets/leg-press-start.webp","imgPeak":"assets/leg-press-peak.webp","alt":"Presse à cuisses, jambes fléchies puis tendues"},
+    "romanian-deadlift": {"id":"romanian-deadlift","name":"Soulevé de terre roumain à la barre","muscles":"Ischio-jambiers · grand fessier · lombaires","muscleGroups":["ischio-jambiers","fessiers","lombaires"],"equipment":"barbell","level":"intermediaire","sets":3,"reps":"8-12","rest":90,"tip":"Barre contre les cuisses, genoux légèrement fléchis. Pousse les hanches vers l’arrière en gardant le dos plat et la barre au ras des jambes, descends jusqu’au milieu des tibias, puis remonte en serrant les fessiers.","img":"assets/romanian-deadlift-start.webp","imgPeak":"assets/romanian-deadlift-peak.webp","alt":"Soulevé de terre roumain à la barre, buste penché"},
+    "leg-curl": {"id":"leg-curl","name":"Leg curl allongé","muscles":"Ischio-jambiers · mollets","muscleGroups":["ischio-jambiers","mollets"],"equipment":"machine","level":"debutant","sets":3,"reps":"10-15","rest":60,"tip":"Allongé sur le ventre, genoux alignés avec l’axe de la machine et coussin au-dessus des talons. Ramène les talons vers les fessiers sans décoller le bassin, puis redescends lentement.","img":"assets/leg-curl-start.webp","imgPeak":"assets/leg-curl-peak.webp","alt":"Leg curl allongé sur machine, talons ramenés vers les fessiers"},
+    "machine-calf-raise": {"id":"machine-calf-raise","name":"Mollets debout à la machine","muscles":"Mollets (gastrocnémiens, soléaire)","muscleGroups":["mollets"],"equipment":"machine","level":"debutant","sets":4,"reps":"12-15","rest":60,"tip":"Épaules sous les coussins, avant-pieds sur la plateforme, talons dans le vide. Monte le plus haut possible sur la pointe des pieds, marque une pause, puis descends lentement pour étirer le mollet.","img":"assets/machine-calf-raise-start.webp","imgPeak":"assets/machine-calf-raise-peak.webp","alt":"Mollets debout à la machine, montée sur la pointe des pieds"},
+    "cable-crunch": {"id":"cable-crunch","name":"Crunch à la poulie","muscles":"Grands droits · obliques · transverse","muscleGroups":["abdos"],"equipment":"cable","level":"intermediaire","sets":3,"reps":"12-15","rest":60,"tip":"À genoux devant la poulie haute, corde tenue de chaque côté du front. Enroule le buste vers le bassin en contractant les abdos, coudes vers les cuisses, puis remonte sans tirer avec les bras.","img":"assets/cable-crunch-start.webp","imgPeak":"assets/cable-crunch-peak.webp","alt":"Crunch à la poulie haute, à genoux, buste enroulé"},
+    "deadlift": {"id":"deadlift","name":"Soulevé de terre","muscles":"Lombaires · grand fessier · ischio-jambiers · quadriceps","muscleGroups":["lombaires","fessiers","ischio-jambiers","quadriceps","dos"],"equipment":"barbell","level":"intermediaire","sets":4,"reps":"5-8","rest":150,"tip":"Barre au-dessus du milieu des pieds, tibias proches, dos plat et poitrine haute. Pousse le sol avec les jambes en gardant la barre contre les tibias, puis verrouille hanches et épaules en haut sans cambrer.","img":"assets/deadlift-start.webp","imgPeak":"assets/deadlift-peak.webp","alt":"Soulevé de terre à la barre, dos plat"},
+    "hack-squat": {"id":"hack-squat","name":"Hack squat","muscles":"Quadriceps · grand fessier · ischio-jambiers","muscleGroups":["quadriceps","fessiers","ischio-jambiers"],"equipment":"machine","level":"intermediaire","sets":3,"reps":"10-12","rest":120,"tip":"Dos et bassin plaqués contre le dossier, pieds au milieu de la plateforme. Descends jusqu’à ce que les cuisses soient parallèles au sol sans décoller les fessiers, puis remonte en poussant dans les talons.","img":"assets/hack-squat-start.webp","imgPeak":"assets/hack-squat-peak.webp","alt":"Hack squat sur machine, cuisses fléchies puis tendues"},
+    "leg-extension": {"id":"leg-extension","name":"Leg extension","muscles":"Quadriceps","muscleGroups":["quadriceps"],"equipment":"machine","level":"debutant","sets":3,"reps":"12-15","rest":60,"tip":"Dossier bien calé, genoux alignés avec l’axe de la machine, coussin sur le bas des tibias. Tends les jambes sans décoller le bassin, marque une pause en haut, puis redescends lentement.","img":"assets/leg-extension-start.webp","imgPeak":"assets/leg-extension-peak.webp","alt":"Leg extension sur machine, jambes tendues"},
+    "seated-leg-curl": {"id":"seated-leg-curl","name":"Leg curl assis","muscles":"Ischio-jambiers · mollets","muscleGroups":["ischio-jambiers","mollets"],"equipment":"machine","level":"debutant","sets":3,"reps":"10-15","rest":60,"tip":"Assis, dos calé, coussin sur l’arrière des chevilles. Ramène les talons sous le siège en contractant l’arrière des cuisses, sans décoller le dos, puis remonte lentement.","img":"assets/seated-leg-curl-start.webp","imgPeak":"assets/seated-leg-curl-peak.webp","alt":"Leg curl assis sur machine, talons ramenés sous le siège"},
+    "seated-calf-raise": {"id":"seated-calf-raise","name":"Mollets assis à la machine","muscles":"Mollets (soléaire, gastrocnémiens)","muscleGroups":["mollets"],"equipment":"machine","level":"debutant","sets":4,"reps":"15-20","rest":60,"tip":"Assis, genoux sous les coussins, avant-pieds sur la plateforme. Monte les talons le plus haut possible, marque une pause en haut, puis descends lentement jusqu’à l’étirement complet.","img":"assets/seated-calf-raise-start.webp","imgPeak":"assets/seated-calf-raise-peak.webp","alt":"Mollets assis à la machine, talons relevés"},
+  };
+  const ex = (id, overrides = {}) => ({ ...EXERCISES[id], ...overrides });
+
   const PROGRAM = {
     A: {
-      title: 'Séance A',
-      estimate: 45,
+      title: 'Push A',
+      subtitle: 'Lundi · Pecs, triceps, abdos bas',
+      estimate: 40,
       exercises: [
-        {
-          id: 'pompes', name: 'Pompes', muscles: 'Pectoraux (faisceau moyen) · triceps · deltoïde antérieur', sets: 4, reps: '8-15', rest: 90,
-          tip: 'Corps gainé, coudes à 45°, poitrine proche du sol. Pieds surélevés quand c’est facile.',
-          img: 'assets/pompes.webp', alt: 'Pompes au poids du corps, vue de profil',
-        },
-        {
-          id: 'tractions-pronation', name: 'Tractions (pronation)', muscles: 'Grand dorsal · grand rond · biceps', sets: 4, reps: 'max', rest: 90,
-          tip: 'Sur l’escalier. Tire les coudes vers les hanches.',
-          img: 'assets/tractions-pronation.webp', alt: 'Tractions en pronation à la barre fixe, de dos',
-        },
-        {
-          id: 'dips', name: 'Dips entre deux chaises', muscles: 'Triceps (chef latéral) · pectoraux (faisceau inférieur)', sets: 3, reps: '8-12', rest: 90,
-          tip: 'Coudes vers l’arrière, descends jusqu’à 90°.',
-          img: 'assets/dips.webp', alt: 'Dips entre deux bancs, de dos',
-        },
-        {
-          id: 'curl', name: 'Curl biceps haltère', muscles: 'Biceps (chefs long et court) · brachial', sets: 3, reps: '10-15', rest: 60,
-          tip: 'Coudes fixes, descente en 3 s.',
-          img: 'assets/curl.webp', alt: 'Curl biceps avec un haltère, vue de face',
-        },
-        {
-          id: 'squat', name: 'Squat', muscles: 'Quadriceps · grand fessier · adducteurs', sets: 3, reps: '12-15', rest: 60,
-          tip: 'Pieds largeur d’épaules, pointe légèrement ouverte, buste droit. Descends comme pour t’asseoir, cuisses au moins parallèles au sol, puis remonte en poussant dans les talons.',
-          img: 'assets/squat.webp', alt: 'Squat au poids du corps, bras tendus devant, vue de trois quarts',
-        },
-        {
-          id: 'gainage', name: 'Gainage', muscles: 'Transverse · grands droits · lombaires', sets: 3, reps: '40 s', rest: 60,
-          tip: 'Dos plat, ventre serré, ne creuse pas les reins.',
-          img: 'assets/gainage.webp', alt: 'Gainage sur les avant-bras, corps aligné',
-        },
-        {
-          id: 'pompes-declinees', name: 'Pompes déclinées', muscles: 'Pectoraux (faisceau supérieur) · deltoïde antérieur · triceps', sets: 3, reps: '8-12', rest: 90,
-          tip: 'Pieds sur une chaise, mains au sol largeur d’épaules, corps gainé. Descends lentement, poitrine entre les mains.',
-          img: 'assets/pompes-declinees.webp', alt: 'Pompes déclinées pieds surélevés sur une chaise, vue de profil',
-        },
-        {
-          id: 'crunch-lateral', name: 'Crunch latéral au sol', muscles: 'Obliques · carré des lombaires · transverse', sets: 3, reps: '10-15 par côté', rest: 45,
-          tip: 'Allongé sur le côté, main derrière la tête, décolle le buste et le bassin en rapprochant les côtes de la hanche. Fais 10 à 15 répétitions d’un côté, puis de l’autre.',
-          img: 'assets/crunch-lateral.webp', alt: 'Crunch latéral allongé sur le côté, buste et bassin relevés',
-        },
-        {
-          id: 'superman', name: 'Superman', muscles: 'Lombaires · grand fessier · trapèzes inférieurs', sets: 3, reps: '10-15', rest: 45,
-          tip: 'Allongé sur le ventre, bras et jambes tendus. Décolle les membres en serrant les fessiers, redescends lentement sans cambrer.',
-          img: 'assets/superman.webp', alt: 'Superman allongé sur le ventre, bras et jambes relevés',
-        },
-        {
-          id: 'mollets', name: 'Élévations mollets unilatérales', muscles: 'Mollets (gastrocnémien · soléaire)', sets: 3, reps: '12-15 par jambe', rest: 45,
-          tip: 'Debout, haltère dans une main, appui léger de l’autre. Monte sur la pointe du pied le plus haut possible, redescends lentement en 3 s. Change de jambe.',
-          img: 'assets/elevations-mollets.webp', alt: 'Élévations de mollets sur une jambe avec haltère, de dos',
-        },
+        ex('push-up'),
+        ex('decline-push-up'),
+        ex('bench-dips'),
+        ex('diamond-push-ups'),
+        ex('lateral-raise'),
+        ex('lying-leg-raise'),
+        ex('reverse-crunches'),
       ],
     },
     B: {
-      title: 'Séance B',
+      title: 'Pull A',
+      subtitle: 'Mardi · Force aux tractions',
+      estimate: 50,
+      exercises: [
+        ex('dead-hang'),
+        ex('scapular-pull-ups'),
+        ex('pull-up'),
+        ex('negative-pull-ups'),
+        ex('inverted-row'),
+        ex('bicep-curl'),
+        ex('hollow-body-hold'),
+      ],
+    },
+    C: {
+      title: 'Push B',
+      subtitle: 'Jeudi · Haut des pecs, épaules, obliques',
+      estimate: 40,
+      exercises: [
+        ex('decline-push-up', { sets: 4, tip: 'Descente en 3 s.' }),
+        ex('pike-push-ups'),
+        ex('archer-push-ups'),
+        ex('single-arm-dumbbell-overhead-tricep-extension'),
+        ex('lateral-raise', { tip: 'Un bras à la fois.' }),
+        ex('russian-twist'),
+        ex('side-plank'),
+      ],
+    },
+    D: {
+      title: 'Pull B',
+      subtitle: 'Vendredi · Volume dos et bras',
+      estimate: 35,
+      exercises: [
+        ex('assisted-pull-ups'),
+        ex('inverted-row', { sets: 3, reps: 'max - 2', tip: 'Garde 2 reps en réserve.' }),
+        ex('dumbbell-reverse-fly'),
+        ex('y-au-sol'),
+        ex('hammer-curl'),
+        ex('hanging-knee-raise'),
+      ],
+    },
+    "push-a": {
+      programId: 'ppl-salle',
+      title: 'Push A',
+      subtitle: 'Pectoraux · épaules · triceps',
+      estimate: 38,
+      exercises: [
+        ex('bench-press'),
+        ex('incline-db-press'),
+        ex('developpe-epaules-halteres', { reps: '8-12', rest: 90 }),
+        ex('lateral-raise', { reps: '12-15' }),
+        ex('cable-fly'),
+        ex('tricep-pushdown'),
+      ],
+    },
+    "pull-a": {
+      programId: 'ppl-salle',
+      title: 'Pull A',
+      subtitle: 'Dos · biceps · arrière d’épaules',
+      estimate: 42,
+      exercises: [
+        ex('lat-pulldown'),
+        ex('barbell-row'),
+        ex('seated-cable-row'),
+        ex('face-pull'),
+        ex('ez-bar-curl'),
+        ex('hammer-curl', { reps: '10-15 par bras' }),
+        ex('hanging-knee-raise', { reps: '8-12' }),
+      ],
+    },
+    "legs-a": {
+      programId: 'ppl-salle',
+      title: 'Legs A',
+      subtitle: 'Quadriceps · fessiers · ischio-jambiers',
+      estimate: 41,
+      exercises: [
+        ex('barbell-squat'),
+        ex('leg-press'),
+        ex('romanian-deadlift'),
+        ex('leg-curl'),
+        ex('machine-calf-raise'),
+        ex('cable-crunch'),
+      ],
+    },
+    "push-b": {
+      programId: 'ppl-salle',
+      title: 'Push B',
+      subtitle: '2e rotation · volume pecs, épaules, triceps',
+      estimate: 37,
+      exercises: [
+        ex('incline-bench-press'),
+        ex('db-bench-press'),
+        ex('machine-shoulder-press'),
+        ex('cable-lateral-raise'),
+        ex('cable-fly', { reps: '10-12' }),
+        ex('close-grip-bench-press'),
+      ],
+    },
+    "pull-b": {
+      programId: 'ppl-salle',
+      title: 'Pull B',
+      subtitle: '2e rotation · volume dos, biceps, posture',
+      estimate: 36,
+      exercises: [
+        ex('close-grip-lat-pulldown'),
+        ex('single-arm-db-row'),
+        ex('chest-supported-db-row'),
+        ex('straight-arm-pulldown'),
+        ex('machine-reverse-fly'),
+        ex('incline-db-curl'),
+        ex('cable-curl'),
+      ],
+    },
+    "legs-b": {
+      programId: 'ppl-salle',
+      title: 'Legs B',
+      subtitle: '2e rotation · chaîne postérieure et quadriceps',
       estimate: 45,
       exercises: [
-        {
-          id: 'pompes-diamant', name: 'Pompes diamant ou archer', muscles: 'Triceps (chefs médial et latéral) · pectoraux (faisceau moyen)', sets: 4, reps: '6-12', rest: 90,
-          tip: 'Mains rapprochées (diamant) ou une main écartée (archer).',
-          img: 'assets/pompes-diamant.webp', alt: 'Pompes diamant, mains rapprochées sous la poitrine',
-        },
-        {
-          id: 'rowing-haltere', name: 'Rowing haltère un bras', muscles: 'Grand dorsal · rhomboïdes · trapèze moyen · biceps', sets: 4, reps: '10-15 par bras', rest: 60,
-          tip: 'Une main en appui sur une chaise, dos plat, tire le coude vers la hanche.',
-          img: 'assets/rowing-haltere.webp', alt: 'Rowing haltère un bras, buste penché en appui sur un banc',
-        },
-        {
-          id: 'elevations-laterales', name: 'Élévations latérales haltère', muscles: 'Deltoïde latéral (faisceau moyen)', sets: 3, reps: '12-15 par bras', rest: 60,
-          tip: 'Bras presque tendu, monte l’haltère jusqu’à l’horizontale, redescends lentement.',
-          img: 'assets/elevations-laterales.webp', alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
-        },
-        {
-          id: 'triceps', name: 'Extension triceps haltère', muscles: 'Triceps (chef long)', sets: 3, reps: '10-15', rest: 60,
-          tip: 'Haltère au-dessus de la tête, coudes serrés.',
-          img: 'assets/triceps.webp', alt: 'Extension triceps au-dessus de la tête avec un haltère, de dos',
-        },
-        {
-          id: 'crunch', name: 'Crunch au sol', muscles: 'Grands droits (abdos hauts) · obliques', sets: 3, reps: '12-20', rest: 60,
-          tip: 'Bas du dos plaqué au sol, décolle les omoplates en soufflant, redescends lentement.',
-          img: 'assets/crunch.webp', alt: 'Crunch au sol, mains derrière la tête, buste relevé',
-        },
-        {
-          id: 'releves-jambes', name: 'Relevés de jambes', muscles: 'Grands droits (abdos bas) · transverse · fléchisseurs de hanches', sets: 3, reps: '10-15', rest: 60,
-          tip: 'Bas du dos plaqué au sol, mouvement lent.',
-          img: 'assets/releves-jambes.webp', alt: 'Relevés de jambes allongé sur un banc',
-        },
-        {
-          id: 'rotation-russe', name: 'Rotation russe au sol', muscles: 'Obliques · grands droits', sets: 3, reps: '12-16', rest: 45,
-          tip: 'Assis, genoux fléchis, buste incliné en arrière, poids ou haltère tenu à deux mains. Tourne le buste de chaque côté, sans arrondir le dos.',
-          img: 'assets/rotation-russe.webp', alt: 'Rotation russe assis au sol, poids tenu à deux mains, buste incliné',
-        },
-        {
-          id: 'oiseau-haltere', name: 'Oiseau haltère un bras', muscles: 'Deltoïde postérieur · trapèze moyen · rhomboïdes', sets: 3, reps: '12-15 par bras', rest: 45,
-          tip: 'Buste penché, une main en appui sur une chaise, dos plat. Bras presque tendu, monte l’haltère sur le côté puis redescends lentement.',
-          img: 'assets/oiseau-haltere.webp', alt: 'Oiseau haltère un bras, buste penché en appui sur une chaise',
-        },
-        {
-          id: 'souleve-terre-roumain', name: 'Soulevé de terre roumain haltère', muscles: 'Ischio-jambiers · grand fessier · lombaires', sets: 3, reps: '10-15', rest: 60,
-          tip: 'Haltère dans chaque main ou un seul tenu à deux mains, jambes presque tendues. Pousse le bassin vers l’arrière, dos plat, descends jusqu’aux tibias.',
-          img: 'assets/souleve-terre-roumain.webp', alt: 'Soulevé de terre jambes tendues avec haltères, buste penché',
-        },
-        {
-          id: 'curl-marteau', name: 'Curl marteau haltère', muscles: 'Brachial · brachioradialis · biceps', sets: 3, reps: '10-15 par bras', rest: 60,
-          tip: 'Prise neutre, pouce vers le haut, coudes fixes. Monte l’haltère sans tourner le poignet, redescends en 3 s.',
-          img: 'assets/curl-marteau.webp', alt: 'Curl marteau avec un haltère, prise marteau vue de face',
-        },
+        ex('deadlift'),
+        ex('hack-squat'),
+        ex('hip-thrust', { reps: '10-12', rest: 90 }),
+        ex('leg-extension'),
+        ex('seated-leg-curl'),
+        ex('seated-calf-raise'),
+        ex('cable-crunch', { reps: '15-20' }),
       ],
     },
   };
-
-  const TIPS = [
-    'Descente lente de <strong>3 s</strong> sur chaque répétition.',
-    'Pause de <strong>1 s</strong> en bas des pompes et des dips.',
-    'Exercices à un bras ou une jambe pour l’haltère de <strong>6 kg</strong>.',
-    'Dès que tu atteins le haut de la fourchette partout, passe à la <strong>variante plus dure</strong>.',
-  ];
 
   const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const DAY_NAMES = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
@@ -196,17 +389,71 @@
 
   function setsLabel(ex) { return `${ex.sets} × ${ex.reps}`; }
 
+  function isSessionId(value) {
+    return ALL_SESSION_IDS.includes(value);
+  }
+
+  function programById(programId) {
+    return PROGRAM_DEFS.find((program) => program.id === programId) || PROGRAM_DEFS[0];
+  }
+
+  function programOfSession(session) {
+    return PROGRAM_DEFS.find((program) => program.sessionIds.includes(session)) || PROGRAM_DEFS[0];
+  }
+
+  function currentProgram() {
+    const activeSession = state.active ? state.active.session : state.selectedSession;
+    return programOfSession(activeSession);
+  }
+
+  function nextSessionId(session) {
+    const program = programOfSession(session);
+    const ids = program.sessionIds;
+    const index = ids.indexOf(session);
+    return index < 0 ? ids[0] : ids[(index + 1) % ids.length];
+  }
+
+  function nextSuggestedForProgram(history, programId) {
+    const program = programById(programId);
+    const logs = (Array.isArray(history) ? history : []).filter(
+      (log) => log && isSessionId(log.session) && programOfSession(log.session).id === program.id
+    );
+    if (!logs.length) return program.sessionIds[0];
+    const latest = logs.reduce((a, b) => (b.finishedAt > a.finishedAt ? b : a), logs[0]);
+    return nextSessionId(latest.session);
+  }
+
   function timedTargetSec(ex) {
-    const match = /^(\d+)\s*s$/.exec(ex && ex.reps ? ex.reps : '');
-    return match ? Number(match[1]) : 0;
+    const match = /^(\d+)(?:\s*-\s*(\d+))?\s*s(?:\s+par\s+(?:bras|jambe|côté))?$/.exec(ex && ex.reps ? ex.reps.trim() : '');
+    return match ? Number(match[2] ?? match[1]) : 0;
   }
 
   function targetHint(ex) {
     if (ex.reps === 'max') return 'Objectif : maximum de répétitions';
+    if (/^max\s*-\s*\d+$/.test(ex.reps)) return `Objectif : maximum − ${ex.reps.replace(/^max\s*-\s*/, '')} répétitions`;
+    const timed = /^(\d+)(?:\s*-\s*(\d+))?\s*s(?:\s+par\s+(bras|jambe|côté))?$/.exec(ex.reps);
+    if (timed) {
+      const duration = timed[2] ? `${timed[1]} à ${timed[2]}` : timed[1];
+      return `Objectif : ${duration} seconde${timed[2] || timed[1] !== '1' ? 's' : ''}${timed[3] ? ` par ${timed[3]}` : ''}`;
+    }
     const per = /^(.+?) par (bras|jambe|côté)$/.exec(ex.reps);
     if (per) return `Objectif : ${per[1].replace('-', ' à ')} répétitions par ${per[2]}`;
-    if (/^\d+ s$/.test(ex.reps)) return `Objectif : ${ex.reps.replace(' s', ' secondes')}`;
+    if (/^\d+$/.test(ex.reps)) return `Objectif : ${ex.reps} répétition${ex.reps === '1' ? '' : 's'}`;
     return `Objectif : ${ex.reps.replace('-', ' à ')} répétitions`;
+  }
+
+  function exerciseMediaHTML(ex, { eager = false, alt = '' } = {}) {
+    const altAttr = alt ? ` alt="${esc(alt)}"` : ' alt=""';
+    if (!ex.img) {
+      return `<div class="ex-placeholder" role="img" aria-label="${esc(ex.alt)} (pas d’illustration disponible)"><svg aria-hidden="true"><use href="#i-dumbbell"/></svg><span>Pas d’illustration</span></div>`;
+    }
+    if (ex.imgPeak) {
+      return `<div class="ex-pair">
+        <img class="ex-frame" src="${ex.img}"${altAttr} loading="${eager ? 'eager' : 'lazy'}" decoding="async" draggable="false">
+        <img class="ex-frame ex-frame-peak" src="${ex.imgPeak}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" draggable="false">
+      </div>`;
+    }
+    return `<img src="${ex.img}"${altAttr} loading="${eager ? 'eager' : 'lazy'}" decoding="async" draggable="false">`;
   }
 
   function totalSetsOf(session) {
@@ -222,9 +469,7 @@
     return PROGRAM[active.session].exercises.every((_, i) => exerciseFinished(active, i));
   }
   function nextSuggestedFromHistory(history) {
-    if (!history || !history.length) return 'A';
-    const latest = history.reduce((a, b) => (b.finishedAt > a.finishedAt ? b : a), history[0]);
-    return latest.session === 'A' ? 'B' : 'A';
+    return nextSuggestedForProgram(history, currentProgram().id);
   }
 
   /* ══════════════════════════════════════════════════════════
@@ -237,7 +482,7 @@
 
   function validLog(log) {
     if (!log || typeof log !== 'object') return false;
-    if (log.session !== 'A' && log.session !== 'B') return false;
+    if (!isSessionId(log.session)) return false;
     if (!Number.isFinite(log.finishedAt) || Number.isNaN(new Date(log.finishedAt).getTime())) return false;
     if (!Number.isFinite(log.setsDone) || !Number.isFinite(log.setsTotal)) return false;
     if (log.setsDone < 0 || log.setsTotal <= 0 || log.setsDone > log.setsTotal) return false;
@@ -247,7 +492,7 @@
 
   function normalizeActive(raw) {
     if (!raw || typeof raw !== 'object') return null;
-    if (raw.session !== 'A' && raw.session !== 'B') return null;
+    if (!isSessionId(raw.session)) return null;
     const prog = PROGRAM[raw.session];
     // Les exercices ajoutés en fin de séance ne doivent pas invalider une séance déjà commencée.
     if (!Array.isArray(raw.done) || raw.done.length < 1 || raw.done.length > prog.exercises.length) return null;
@@ -301,8 +546,14 @@
       s.theme = ['auto', 'light', 'dark'].includes(raw.theme) ? raw.theme : 'auto';
       s.soundOn = raw.soundOn !== false;
       s.active = normalizeActive(raw.active);
-      s.selectedSession = raw.selectedSession === 'A' || raw.selectedSession === 'B' ? raw.selectedSession : '';
-      if (!s.selectedSession) s.selectedSession = s.active ? s.active.session : nextSuggestedFromHistory(s.history);
+      s.selectedSession = isSessionId(raw.selectedSession) ? raw.selectedSession : '';
+      if (!s.selectedSession) {
+        if (s.active) s.selectedSession = s.active.session;
+        else {
+          const latest = s.history.reduce((a, b) => (b.finishedAt > a.finishedAt ? b : a), null);
+          s.selectedSession = latest ? nextSessionId(latest.session) : 'A';
+        }
+      }
       if (s.active) {
         // Une séance en cours reste au premier plan.
         s.selectedSession = s.active.session;
@@ -691,9 +942,11 @@
     viewSessions: $('#view-sessions'),
     viewProgress: $('#view-progress'),
     hero: $('#hero'),
+    programSeg: $('#programSeg'),
     sessionSeg: $('#sessionSeg'),
     segPill: $('#segPill'),
     segBtns: $$('.seg-btn'),
+    segNote: $('#segNote'),
     listTitle: $('#listTitle'),
     listCount: $('#listCount'),
     exerciseList: $('#exerciseList'),
@@ -898,7 +1151,7 @@
 
   function setHeader(tab, animate = true) {
     const isSessions = tab === 'sessions';
-    const eyebrow = isSessions ? 'Programme maison' : 'Suivi';
+    const eyebrow = isSessions ? `Programme ${currentProgram().name}` : 'Suivi';
     const title = isSessions ? 'Soma' : 'Progrès';
     el.headerEyebrow.textContent = eyebrow;
     if (el.pageTitle.textContent !== title) {
@@ -999,8 +1252,8 @@
       buttonLabel = 'Reprendre la séance';
     } else {
       eyebrow = session === suggested ? 'Prochaine séance' : 'Séance au choix';
-      meta = `${prog.exercises.length} exercices · ${totalSets} séries · ~${prog.estimate} min`;
-      buttonLabel = `Commencer la séance ${session}`;
+      meta = `${prog.exercises.length} exercices · ${totalSets} séries · ~${prog.estimate} min${prog.subtitle ? ` · ${prog.subtitle}` : ''}`;
+      buttonLabel = `Commencer ${prog.title}`;
     }
 
     el.hero.innerHTML = `
@@ -1049,13 +1302,13 @@
     const active = state.active && state.active.session === session ? state.active : null;
     el.listTitle.textContent = prog.title;
     el.listCount.textContent = `${prog.exercises.length} exercices · ${totalSetsOf(session)} séries`;
-    el.exerciseList.setAttribute('aria-labelledby', session === 'A' ? 'segA' : 'segB');
+    el.exerciseList.setAttribute('aria-labelledby', `seg-${session}`);
     el.exerciseList.innerHTML = prog.exercises.map((ex, i) => `
       <article class="ex-card" style="--i:${animate ? i : 0}">
         <button type="button" class="ex-hit" data-action="open-detail" data-ex="${i}" aria-label="Voir le détail : ${esc(ex.name)}, ${esc(setsLabel(ex))}"></button>
         <div class="ex-media">
-          <span class="ex-num ${ex.id === 'gainage' ? 'is-gray' : ''}">${ex.id === 'gainage' ? 'Maintien' : pad2(i + 1)}</span>
-          <img src="${ex.img}" alt="" loading="${i < 2 ? 'eager' : 'lazy'}" decoding="async" draggable="false">
+          <span class="ex-num ${timedTargetSec(ex) ? 'is-gray' : ''}">${timedTargetSec(ex) ? 'Maintien' : pad2(i + 1)}</span>
+          ${exerciseMediaHTML(ex, { eager: i < 2 })}
         </div>
         <div class="ex-body">
           <div class="ex-head">
@@ -1074,7 +1327,21 @@
   function segMetrics() {
     const pillW = el.segPill.offsetWidth;
     const xs = el.segBtns.map((b) => b.offsetLeft + (b.offsetWidth - pillW) / 2);
-    return { minX: xs[0], maxX: xs[1], midX: (xs[0] + xs[1]) / 2, pillW };
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    return { xs, minX, maxX, pillW };
+  }
+  function nearestSegIndex(x, xs) {
+    let best = 0;
+    let bestDistance = Infinity;
+    xs.forEach((center, index) => {
+      const distance = Math.abs(x - center);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = index;
+      }
+    });
+    return best;
   }
   function setSegPill(x) {
     seg.x = x;
@@ -1089,9 +1356,10 @@
     });
   }
   function segSnapToSelection() {
-    const idx = state.selectedSession === 'B' ? 1 : 0;
+    const ids = currentProgram().sessionIds;
+    const idx = Math.max(0, ids.indexOf(state.selectedSession));
     const m = segMetrics();
-    const x = idx === 0 ? m.minX : m.maxX;
+    const x = m.xs[idx] ?? m.minX;
     seg.cancel?.();
     seg.cancel = null;
     setSegPill(x);
@@ -1099,7 +1367,7 @@
   }
   function segSpringTo(idx, velocity = 0) {
     const m = segMetrics();
-    const x = idx === 0 ? m.minX : m.maxX;
+    const x = m.xs[idx] ?? m.minX;
     seg.cancel?.();
     seg.cancel = null;
     if (reduceMotion) { setSegPill(x); return; }
@@ -1111,8 +1379,9 @@
   }
 
   function selectSession(session, { velocity = 0, silent = false } = {}) {
-    if (session !== 'A' && session !== 'B') return;
-    const idx = session === 'B' ? 1 : 0;
+    const ids = currentProgram().sessionIds;
+    const idx = ids.indexOf(session);
+    if (idx < 0) return;
     const changed = state.selectedSession !== session;
     if (changed) {
       state.selectedSession = session;
@@ -1165,7 +1434,7 @@
       if (d.moved) {
         root.classList.add('is-dragging');
         const clamped = clamp(x, d.metrics.minX, d.metrics.maxX);
-        const idx = clamped > d.metrics.midX ? 1 : 0;
+        const idx = nearestSegIndex(clamped, d.metrics.xs);
         if (idx !== seg.highlight) { seg.highlight = idx; applySegVisual(idx); }
         e.preventDefault();
       }
@@ -1182,8 +1451,8 @@
       const vel = performance.now() - d.lastT > 90 ? 0 : d.vel;
       const base = clamp(seg.x, d.metrics.minX, d.metrics.maxX);
       const projectedX = base + project(vel, 0.997) * 0.65;
-      const idx = projectedX > d.metrics.midX ? 1 : 0;
-      selectSession(idx === 0 ? 'A' : 'B', { velocity: vel });
+      const idx = nearestSegIndex(projectedX, d.metrics.xs);
+      selectSession(currentProgram().sessionIds[idx], { velocity: vel });
     };
     root.addEventListener('pointerup', endDrag);
     root.addEventListener('pointercancel', (e) => {
@@ -1196,7 +1465,8 @@
       seg.highlight = null;
       if (!d.moved) return;
       suppressSegClickUntil = performance.now() + 400;
-      const idx = state.selectedSession === 'B' ? 1 : 0;
+      const ids = currentProgram().sessionIds;
+      const idx = Math.max(0, ids.indexOf(state.selectedSession));
       applySegVisual(idx);
       segSpringTo(idx, 0);
     });
@@ -1207,11 +1477,16 @@
       selectSession(btn.dataset.session, { velocity: 0 });
     });
     root.addEventListener('keydown', (e) => {
-      const keys = { ArrowLeft: 0, ArrowRight: 1, Home: 0, End: 1 };
-      if (!(e.key in keys)) return;
+      const ids = currentProgram().sessionIds;
+      const current = Math.max(0, ids.indexOf(state.selectedSession));
+      let idx = current;
+      if (e.key === 'ArrowLeft') idx = Math.max(0, current - 1);
+      else if (e.key === 'ArrowRight') idx = Math.min(ids.length - 1, current + 1);
+      else if (e.key === 'Home') idx = 0;
+      else if (e.key === 'End') idx = ids.length - 1;
+      else return;
       e.preventDefault();
-      const idx = keys[e.key];
-      selectSession(idx === 0 ? 'A' : 'B');
+      selectSession(ids[idx]);
       applySegVisual(idx, { focus: true });
     });
   }
@@ -1244,9 +1519,10 @@
 
     let msg;
     if (weekDone >= WEEK_GOAL) msg = '<strong>Semaine bouclée.</strong> Beau rythme : garde une journée de repos avant la prochaine séance.';
-    else if (weekDone === 2) msg = '<strong>Plus qu’une séance</strong> pour boucler tes 3 séances de la semaine.';
-    else if (weekDone === 1) msg = '<strong>Bien lancé.</strong> Encore 2 séances pour atteindre ton objectif hebdo.';
-    else msg = state.history.length ? '<strong>Nouvelle semaine.</strong> Trois séances suffisent pour tenir le rythme.' : '<strong>On commence ?</strong> Trois séances par semaine suffisent pour lancer la machine.';
+    else if (weekDone === WEEK_GOAL - 1) msg = `<strong>Plus qu’une séance</strong> pour boucler tes ${WEEK_GOAL} séances de la semaine.`;
+    else if (weekDone === 1) msg = `<strong>Bien lancé.</strong> Encore ${WEEK_GOAL - 1} séances pour atteindre ton objectif hebdo.`;
+    else if (weekDone > 1) msg = `<strong>Bien parti.</strong> Encore ${WEEK_GOAL - weekDone} séances pour atteindre ton objectif hebdo.`;
+    else msg = state.history.length ? `<strong>Nouvelle semaine.</strong> ${WEEK_GOAL} séances suffisent pour tenir le rythme.` : `<strong>On commence ?</strong> ${WEEK_GOAL} séances par semaine suffisent pour lancer la machine.`;
 
     el.weekCard.innerHTML = `
       <section class="week-card" aria-label="Semaine en cours">
@@ -1288,16 +1564,17 @@
         const timeLabel = dtfTime.format(new Date(log.finishedAt));
         const skipped = Number(log.skipped) || 0;
         const meta = `${timeLabel} · ${log.setsDone}/${log.setsTotal} séries${skipped ? ` · ${skipped} exercice${skipped > 1 ? 's' : ''} passé${skipped > 1 ? 's' : ''}` : ''}`;
+        const sessionTitle = PROGRAM[log.session]?.title || `Séance ${log.session}`;
         return `
           <div class="group-row">
             <span class="hist-ic" aria-hidden="true"><svg><use href="#i-dumbbell"/></svg></span>
-            <div class="hist-main"><strong>${esc(dateLabel)} · Séance ${log.session}</strong><span>${esc(meta)}</span></div>
+            <div class="hist-main"><strong>${esc(dateLabel)} · ${esc(sessionTitle)}</strong><span>${esc(meta)}</span></div>
             <span class="hist-dur">${esc(fmtDuration(log.durationSec))}</span>
           </div>`;
       }).join('');
     }
 
-    el.tipsList.innerHTML = TIPS.map((tip) => `
+    el.tipsList.innerHTML = currentProgram().tips.map((tip) => `
       <div class="tip-row">
         <span class="tip-ic" aria-hidden="true"><svg><use href="#i-check"/></svg></span>
         <p>${tip}</p>
@@ -1319,6 +1596,7 @@
   }
 
   function refreshBehind({ list = true } = {}) {
+    renderProgramSwitch();
     if (currentTab === 'sessions') {
       renderHero();
       if (list) renderList(false);
@@ -1341,9 +1619,9 @@
     const isCurrent = active && active.currentIndex === index && !active.skipped[index];
     const goLabel = isCurrent ? 'Continuer la séance' : 'Faire cet exercice maintenant';
     el.detailContent.innerHTML = `
-      <div class="detail-media"><img src="${ex.img}" alt="${esc(ex.alt)}" draggable="false" decoding="async"></div>
+      <div class="detail-media">${exerciseMediaHTML(ex, { eager: true, alt: ex.alt })}</div>
       <div class="detail-copy">
-        <p class="eyebrow">Séance ${session} · Exercice ${index + 1} sur ${prog.exercises.length}</p>
+        <p class="eyebrow">${esc(prog.title)} · Exercice ${index + 1} sur ${prog.exercises.length}</p>
         <h2 class="detail-title" id="detailTitle">${esc(ex.name)}</h2>
         <div class="detail-meta">
           <span class="chip">${esc(setsLabel(ex))}</span>
@@ -1480,7 +1758,7 @@
         <div class="player-bar">
           <button type="button" class="icon-btn" data-action="minimize-player" aria-label="Mettre la séance en pause"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
           <div class="player-bar-copy">
-            <span class="eyebrow">Séance ${a.session} · ${idx + 1}/${prog.exercises.length}</span>
+            <span class="eyebrow">${esc(prog.title)} · ${idx + 1}/${prog.exercises.length}</span>
             <strong id="playerHeading">${esc(ex.name)}</strong>
           </div>
           <button type="button" class="icon-btn" data-action="skip-exercise" aria-label="Passer cet exercice" title="Passer l’exercice"><svg aria-hidden="true"><use href="#i-skip"/></svg></button>
@@ -1488,7 +1766,7 @@
         <div class="player-progress" role="progressbar" aria-label="Progression de la séance" aria-valuemin="0" aria-valuemax="${totalSets}" aria-valuenow="${doneTotal}"><span style="width:${pct}%"></span></div>
       </div>
       <div class="player-scroll" id="playerScroll">
-        <div class="player-media"><img src="${ex.img}" alt="${esc(ex.alt)}" draggable="false" decoding="async"></div>
+        <div class="player-media">${exerciseMediaHTML(ex, { eager: true, alt: ex.alt })}</div>
         <div class="player-intro">
           <h2 class="player-title">${esc(ex.name)}</h2>
           <div class="player-meta">
@@ -1955,7 +2233,7 @@
     state.history.unshift(log);
     state.history = state.history.slice(0, 100);
     state.active = null;
-    state.selectedSession = log.session === 'A' ? 'B' : 'A';
+    state.selectedSession = nextSessionId(log.session);
     saveState();
     completionLog = log;
     playerMode = 'completion';
@@ -1978,7 +2256,8 @@
     const log = completionLog;
     if (!log) return;
     const prog = PROGRAM[log.session];
-    const next = log.session === 'A' ? 'B' : 'A';
+    const next = nextSessionId(log.session);
+    const nextTitle = PROGRAM[next].title;
     const when = `${capFirst(dtfLongDay.format(new Date(log.finishedAt)))} · ${dtfTime.format(new Date(log.finishedAt))}`;
     el.playerContent.classList.add('is-complete');
     el.playerContent.innerHTML = `
@@ -2001,7 +2280,7 @@
         <button type="button" class="btn btn-primary btn-block" id="completionDoneBtn" data-action="finish-completion">
           <svg aria-hidden="true"><use href="#i-check"/></svg><span>Retour au programme</span>
         </button>
-        <p class="complete-next">Prochaine étape : <strong>Séance ${next}</strong></p>
+        <p class="complete-next">Prochaine étape : <strong>${esc(nextTitle)}</strong></p>
       </div>`;
     el.playerPanel.setAttribute('aria-labelledby', 'completionHeading');
     const badge = $('#completeBadge', el.playerContent);
@@ -2135,6 +2414,12 @@
       }
     });
 
+    // Choix du programme prédéfini (Push / Pull maison ou PPL salle)
+    el.programSeg.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-program]');
+      if (btn) selectProgram(btn.dataset.program);
+    });
+
     // Onglets principaux
     el.tabbar.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
@@ -2186,7 +2471,11 @@
     const onResize = () => {
       cancelAnimationFrame(resizeRaf);
       resizeRaf = requestAnimationFrame(() => {
-        if (!el.viewSessions.hidden) { seg.cancel?.(); segSnapToSelection(); }
+        if (!el.viewSessions.hidden) {
+          updateSegPillWidth();
+          seg.cancel?.();
+          segSnapToSelection();
+        }
         layoutTabIndicator(true);
       });
     };
@@ -2339,20 +2628,56 @@
      Démarrage
      ══════════════════════════════════════════════════════════ */
 
-  function syncSegMeta() {
-    el.segBtns.forEach((btn) => {
-      const sub = $('.seg-sub', btn);
-      const prog = PROGRAM[btn.dataset.session];
-      if (sub && prog) sub.textContent = `${prog.exercises.length} exercices`;
-    });
+  function updateSegPillWidth() {
+    const first = el.segBtns[0];
+    if (!first) return;
+    el.segPill.style.width = `${first.offsetWidth}px`;
+  }
+
+  function renderProgramSwitch() {
+    const active = currentProgram();
+    el.programSeg.innerHTML = PROGRAM_DEFS.map((program) => {
+      const on = program.id === active.id;
+      return `<button type="button" data-program="${program.id}" class="${on ? 'is-active' : ''}" aria-pressed="${on}"${state.active ? ' disabled' : ''}>${esc(program.name)}</button>`;
+    }).join('');
+  }
+
+  function renderSessionSeg() {
+    const program = currentProgram();
+    const compact = program.sessionIds.length > 4;
+    el.sessionSeg.innerHTML = program.sessionIds.map((sessionId) => {
+      const session = PROGRAM[sessionId];
+      return `<button class="seg-btn" type="button" role="tab" id="seg-${sessionId}" data-session="${sessionId}" aria-controls="exerciseList" aria-selected="false" tabindex="-1">
+        <span class="seg-title">${esc(session.title)}</span>
+        <span class="seg-sub">${session.exercises.length} ${compact ? 'ex.' : 'exercices'}</span>
+      </button>`;
+    }).join('');
+    el.segBtns = $$('.seg-btn', el.sessionSeg);
+    el.segNote.textContent = program.note;
+    el.sessionSeg.setAttribute('aria-label', `Choisir une séance · ${program.name}`);
+    updateSegPillWidth();
+    segSnapToSelection();
+  }
+
+  function selectProgram(programId) {
+    if (state.active) return;
+    const program = programById(programId);
+    if (program.id === currentProgram().id) return;
+    state.selectedSession = nextSuggestedForProgram(state.history, program.id);
+    saveState();
+    haptic(5);
+    renderProgramSwitch();
+    renderSessionSeg();
+    setHeader('sessions', false);
+    renderHero();
+    renderList(true);
   }
 
   function init() {
     setupLayers();
-    buildSegmentedControlRefs();
+    bindSegmentedControl();
     bindEvents();
     applyTheme(state.theme, false);
-    syncSegMeta();
 
     currentTab = 'sessions';
     setHeader('sessions', false);
@@ -2361,10 +2686,11 @@
       btn.classList.toggle('is-active', on);
       if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
     });
+    renderProgramSwitch();
+    renderSessionSeg();
     renderHero();
     renderList(true);
     renderProgress();
-    segSnapToSelection();
     layoutTabIndicator(true);
 
     // Si une séance est en cours, on laisse l’utilisateur sur l’accueil avec « Reprendre ».
@@ -2385,11 +2711,6 @@
     };
     if (document.readyState === 'complete') register();
     else window.addEventListener('load', register, { once: true });
-  }
-
-  function buildSegmentedControlRefs() {
-    // Le contrôle segmenté est câblé une seule fois, après le chargement du DOM.
-    bindSegmentedControl();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -9,6 +9,7 @@ import {
   FILTER_EQUIPMENT,
   FILTER_LEVELS,
   FILTER_MUSCLE_GROUPS,
+  GYM_EXERCISES,
   LEVEL_LABELS,
   MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
@@ -32,29 +33,42 @@ import {
 import type { Exercise } from '../../src/domain/types';
 
 const PROGRAM_A_IDS = [
-  'pompes',
-  'tractions-pronation',
-  'dips',
-  'curl',
-  'squat',
-  'gainage',
-  'pompes-declinees',
-  'crunch-lateral',
-  'superman',
-  'mollets',
+  'push-up',
+  'decline-push-up',
+  'bench-dips',
+  'diamond-push-ups',
+  'lateral-raise',
+  'lying-leg-raise',
+  'reverse-crunches',
 ];
 
 const PROGRAM_B_IDS = [
-  'pompes-diamant',
-  'rowing-haltere',
-  'elevations-laterales',
-  'triceps',
-  'crunch',
-  'releves-jambes',
-  'rotation-russe',
-  'oiseau-haltere',
-  'souleve-terre-roumain',
-  'curl-marteau',
+  'dead-hang',
+  'scapular-pull-ups',
+  'pull-up',
+  'negative-pull-ups',
+  'inverted-row',
+  'bicep-curl',
+  'hollow-body-hold',
+];
+
+const PROGRAM_C_IDS = [
+  'decline-push-up',
+  'pike-push-ups',
+  'archer-push-ups',
+  'single-arm-dumbbell-overhead-tricep-extension',
+  'lateral-raise',
+  'russian-twist',
+  'side-plank',
+];
+
+const PROGRAM_D_IDS = [
+  'assisted-pull-ups',
+  'inverted-row',
+  'dumbbell-reverse-fly',
+  'y-au-sol',
+  'hammer-curl',
+  'hanging-knee-raise',
 ];
 
 const legacyExercise: Exercise = {
@@ -81,30 +95,39 @@ function withoutNewMetadata(exercise: Exercise): Record<string, unknown> {
 }
 
 describe('catalogue d’exercices', () => {
-  it('conserve strictement les 20 exercices A/B du programme historique', () => {
-    expect(ALL_EXERCISES).toHaveLength(20);
+  it('conserve les quatre séances Push / Pull et leurs 24 exercices distincts', () => {
+    expect(ALL_EXERCISES).toHaveLength(24);
     expect(PROGRAM.A.exercises.map((exercise) => exercise.id)).toEqual(PROGRAM_A_IDS);
     expect(PROGRAM.B.exercises.map((exercise) => exercise.id)).toEqual(PROGRAM_B_IDS);
+    expect(PROGRAM.C.exercises.map((exercise) => exercise.id)).toEqual(PROGRAM_C_IDS);
+    expect(PROGRAM.D.exercises.map((exercise) => exercise.id)).toEqual(PROGRAM_D_IDS);
     expect(PROGRAM.A.exercises[0]).toMatchObject({
       name: 'Pompes',
       sets: 4,
       reps: '8-15',
       rest: 90,
-      img: 'assets/pompes.webp',
+      img: 'assets/push-up-start.webp',
+      imgPeak: 'assets/push-up-peak.webp',
     });
-    expect(PROGRAM.B.exercises[9]).toMatchObject({
-      name: 'Curl marteau haltère',
+    expect(PROGRAM.D.exercises[5]).toMatchObject({
+      name: 'Relevés de genoux suspendu',
       sets: 3,
-      reps: '10-15 par bras',
+      reps: '6-12',
       rest: 60,
-      img: 'assets/curl-marteau.webp',
+      img: 'assets/hanging-knee-raise-start.webp',
+    });
+    expect(PROGRAM.D.exercises[4]).toMatchObject({
+      id: 'hammer-curl',
+      name: 'Curl marteau',
     });
     expect(programSchema.parse(PROGRAM)).toEqual(PROGRAM);
   });
 
-  it('ajoute 12 exercices hors A/B, avec des identifiants uniques en kebab-case', () => {
+  it('ajoute 12 exercices hors programme, avec des identifiants uniques en kebab-case', () => {
     expect(CATALOG_ADDITIONS).toHaveLength(12);
-    expect(CATALOG).toHaveLength(ALL_EXERCISES.length + CATALOG_ADDITIONS.length);
+    expect(CATALOG).toHaveLength(
+      ALL_EXERCISES.length + 20 + CATALOG_ADDITIONS.length + GYM_EXERCISES.length
+    );
     expect(CATALOG.slice(0, ALL_EXERCISES.length)).toEqual(ALL_EXERCISES);
 
     const programIds = new Set(ALL_EXERCISES.map((exercise) => exercise.id));
@@ -113,12 +136,9 @@ describe('catalogue d’exercices', () => {
       expect(programIds.has(exercise.id)).toBe(false);
       expect(exercise.img).toBe(`assets/exercises/${exercise.id}.webp`);
     });
-    expect(PROGRAM.A.exercises.some((exercise) => !programIds.has(exercise.id))).toBe(false);
     expect(
       CATALOG_ADDITIONS.some((addition) =>
-        [...PROGRAM.A.exercises, ...PROGRAM.B.exercises].some(
-          (exercise) => exercise.id === addition.id
-        )
+        ALL_EXERCISES.some((exercise) => exercise.id === addition.id)
       )
     ).toBe(false);
 
@@ -126,8 +146,25 @@ describe('catalogue d’exercices', () => {
     expect(new Set(allIds).size).toBe(CATALOG.length);
   });
 
+  it('ajoute 32 exercices de salle (barre, haltères, machines, poulies) illustrés par paires RepDB', () => {
+    expect(GYM_EXERCISES).toHaveLength(32);
+    const knownIds = new Set([
+      ...ALL_EXERCISES.map((exercise) => exercise.id),
+      ...CATALOG_ADDITIONS.map((exercise) => exercise.id),
+    ]);
+    GYM_EXERCISES.forEach((exercise) => {
+      expect(exercise.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(knownIds.has(exercise.id)).toBe(false);
+      knownIds.add(exercise.id);
+      expect(exercise.img).toBe(`assets/exercises/${exercise.id}-start.webp`);
+      expect(exercise.imgPeak).toBe(`assets/exercises/${exercise.id}-peak.webp`);
+      expect(['barbell', 'dumbbell', 'machine', 'cable']).toContain(exercise.equipment);
+      expect(hasExerciseImage(exercise.id)).toBe(true);
+    });
+  });
+
   it('renseigne des métadonnées valides et des défauts cohérents pour chaque ajout', () => {
-    CATALOG_ADDITIONS.forEach((exercise) => {
+    [...CATALOG_ADDITIONS, ...GYM_EXERCISES].forEach((exercise) => {
       expect(exercise.name.length).toBeGreaterThan(0);
       expect(exercise.muscles.length).toBeGreaterThan(0);
       expect(exercise.muscleGroups.length).toBeGreaterThan(0);
@@ -179,16 +216,23 @@ describe('catalogue d’exercices', () => {
     expect(findCatalogExercise('toString')).toBeUndefined();
   });
 
-  it('illustre désormais les 32 exercices du catalogue, ajouts compris', () => {
-    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(CATALOG.length);
+  it('illustre les 55 exercices illustrés du catalogue, y-au-sol sans image', () => {
+    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(CATALOG.length - 1);
     CATALOG.forEach((exercise) => {
-      expect(exercise.img).toBeDefined();
+      if (!exercise.img) {
+        expect(exercise.id).toBe('y-au-sol');
+        expect(getExerciseImage(exercise.id)).toBeUndefined();
+        expect(hasExerciseImage(exercise.id)).toBe(false);
+        return;
+      }
       expect(getExerciseImage(exercise.id)).toBeDefined();
       expect(hasExerciseImage(exercise.id)).toBe(true);
       expect(EXERCISE_IMAGES).toHaveProperty(exercise.id);
     });
     expect(getExerciseImage('pompes')).toBeDefined();
     expect(hasExerciseImage('pompes')).toBe(true);
+    expect(getExerciseImage('push-up')).toBeDefined();
+    expect(hasExerciseImage('push-up')).toBe(true);
     CATALOG_ADDITIONS.forEach((exercise) => {
       expect(getExerciseImage(exercise.id)).toBeDefined();
       expect(hasExerciseImage(exercise.id)).toBe(true);
@@ -238,7 +282,13 @@ describe('recherche et filtres du catalogue', () => {
       filterExercises({ muscleGroup: 'dos', equipment: 'pull-up-bar' }).map(
         (exercise) => exercise.id
       )
-    ).toEqual(['tractions-pronation']);
+    ).toEqual([
+      'scapular-pull-ups',
+      'pull-up',
+      'negative-pull-ups',
+      'assisted-pull-ups',
+      'tractions-pronation',
+    ]);
 
     const combined = filterExercises({
       query: 'tirage',
@@ -257,7 +307,12 @@ describe('recherche et filtres du catalogue', () => {
 
   it('filtre aussi par niveau et reste déterministe', () => {
     const avances = filterExercises({ level: 'avance' });
-    expect(avances.map((exercise) => exercise.id)).toEqual(['tractions-pronation', 'burpees']);
+    expect(avances.map((exercise) => exercise.id)).toEqual([
+      'pull-up',
+      'archer-push-ups',
+      'tractions-pronation',
+      'burpees',
+    ]);
     const first = filterExercises({ query: 'haltere' });
     const second = filterExercises({ query: 'haltere' });
     expect(second).toEqual(first);

@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { CATALOG } from '../../src/domain/catalog';
-import { EXERCISE_IMAGE_FILES, EXERCISE_IMAGES, getExerciseImage } from '../../src/domain/images';
+import {
+  EXERCISE_IMAGE_FILES,
+  EXERCISE_IMAGES,
+  EXERCISE_PEAK_IMAGES,
+  getExerciseImage,
+  getExerciseImages,
+} from '../../src/domain/images';
 import { ALL_EXERCISES } from '../../src/domain/program';
 
 const EXERCISES_DIR = path.resolve(__dirname, '../../assets/exercises');
@@ -29,53 +35,87 @@ const ORIGINAL_FILES = [
   'curl-marteau.webp',
 ];
 
+function catalogReferencedFiles(): string[] {
+  return [
+    ...new Set(
+      CATALOG.flatMap((exercise) =>
+        [exercise.img, exercise.imgPeak]
+          .filter((value): value is string => Boolean(value))
+          .map((value) => path.basename(value))
+      )
+    ),
+  ].sort();
+}
+
 describe('illustrations des exercices', () => {
-  it('mappe les 32 exercices du catalogue, sans orphelin', () => {
-    const ids = CATALOG.map((exercise) => exercise.id).sort();
-    expect(ALL_EXERCISES).toHaveLength(20);
+  it('mappe les 56 exercices du catalogue illustrés, sans orphelin', () => {
+    const ids = CATALOG.filter((exercise) => exercise.img)
+      .map((exercise) => exercise.id)
+      .sort();
+    expect(ALL_EXERCISES).toHaveLength(24);
     expect(Object.keys(EXERCISE_IMAGES).sort()).toEqual(ids);
     expect(EXERCISE_IMAGES).not.toHaveProperty('squat-bulgare');
+    expect(EXERCISE_IMAGES).not.toHaveProperty('y-au-sol');
   });
 
   it('associe chaque exercice au fichier exact désigné par ex.img', () => {
-    const catalogFiles = CATALOG.map((exercise) => path.basename(exercise.img ?? '')).sort();
-    expect(Object.keys(EXERCISE_IMAGE_FILES).sort()).toEqual(catalogFiles);
+    expect(Object.keys(EXERCISE_IMAGE_FILES).sort()).toEqual(catalogReferencedFiles());
     CATALOG.forEach((exercise) => {
-      const img = exercise.img;
-      expect(img).toBeDefined();
-      if (!img) return;
-      const file = path.basename(img);
+      if (!exercise.img) return;
+      const file = path.basename(exercise.img);
       expect(getExerciseImage(exercise.id)).toBe(EXERCISE_IMAGE_FILES[file]);
+      if (exercise.imgPeak) {
+        const peakFile = path.basename(exercise.imgPeak);
+        expect(EXERCISE_PEAK_IMAGES[exercise.id]).toBe(EXERCISE_IMAGE_FILES[peakFile]);
+      }
     });
   });
 
-  it('renvoie une source définie pour chaque exercice connu', () => {
+  it('renvoie une source définie pour chaque exercice illustré et les paires start/peak', () => {
     CATALOG.forEach((exercise) => {
       const image = getExerciseImage(exercise.id);
+      const images = getExerciseImages(exercise.id);
+      if (!exercise.img) {
+        expect(image).toBeUndefined();
+        expect(images).toBeUndefined();
+        return;
+      }
       expect(image).toBeDefined();
       expect(image).toBe(EXERCISE_IMAGES[exercise.id]);
+      expect(images?.start).toBe(image);
+      if (exercise.imgPeak) {
+        expect(images?.peak).toBe(EXERCISE_PEAK_IMAGES[exercise.id]);
+      } else {
+        expect(images?.peak).toBeUndefined();
+      }
+    });
+    expect(getExerciseImages('push-up')).toMatchObject({
+      start: EXERCISE_IMAGE_FILES['push-up-start.webp'],
+      peak: EXERCISE_IMAGE_FILES['push-up-peak.webp'],
+    });
+    expect(getExerciseImages('dead-hang')).toEqual({
+      start: EXERCISE_IMAGE_FILES['dead-hang-main.webp'],
     });
   });
 
   it('trouve un fichier présent dans assets/exercises pour chaque img du catalogue', () => {
-    const catalogFiles = CATALOG.map((exercise) => path.basename(exercise.img ?? '')).sort();
     const diskFiles = fs
       .readdirSync(EXERCISES_DIR)
       .filter((file) => file.endsWith('.webp'))
       .sort();
-    expect(diskFiles).toEqual(catalogFiles);
+    expect(diskFiles).toEqual(catalogReferencedFiles());
     CATALOG.forEach((exercise) => {
-      const img = exercise.img;
-      expect(img).toBeDefined();
-      if (!img) return;
-      const filePath = path.join(EXERCISES_DIR, path.basename(img));
-      expect(fs.existsSync(filePath)).toBe(true);
-      expect(fs.statSync(filePath).size).toBeGreaterThan(0);
+      [exercise.img, exercise.imgPeak].forEach((img) => {
+        if (!img) return;
+        const filePath = path.join(EXERCISES_DIR, path.basename(img));
+        expect(fs.existsSync(filePath)).toBe(true);
+        expect(fs.statSync(filePath).size).toBeGreaterThan(0);
+      });
     });
   });
 
-  it('conserve les 20 fichiers d’origine dans assets/exercises', () => {
-    expect(ORIGINAL_FILES).toHaveLength(ALL_EXERCISES.length);
+  it('conserve les 20 fichiers historiques archivés dans le catalogue', () => {
+    expect(ORIGINAL_FILES).toHaveLength(20);
     ORIGINAL_FILES.forEach((file) => {
       const filePath = path.join(EXERCISES_DIR, file);
       expect(fs.existsSync(filePath)).toBe(true);

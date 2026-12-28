@@ -94,15 +94,16 @@ describe('ProgramsScreen', () => {
     await resetStore();
   });
 
-  it('affiche le Full body maison en tête, l’état vide et les actions autorisées', async () => {
+  it('affiche le Push / Pull maison en tête, l’état vide et les actions autorisées', async () => {
     const { onOpenProgram } = await renderPrograms();
 
     expect(screen.getByRole('header', { name: 'Programmes' })).toBeOnTheScreen();
-    expect(screen.getByRole('header', { name: 'Programme historique' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Programmes prédéfinis' })).toBeOnTheScreen();
+    expect(screen.getByText('PPL salle')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Mes programmes' })).toBeOnTheScreen();
-    expect(screen.getByText('Full body maison')).toBeOnTheScreen();
-    expect(screen.getByText('Prédéfini')).toBeOnTheScreen();
-    expect(screen.getByText('2 séances · 20 exercices · 64 séries')).toBeOnTheScreen();
+    expect(screen.getByText('Push / Pull maison')).toBeOnTheScreen();
+    expect(screen.getAllByText('Prédéfini')).toHaveLength(2);
+    expect(screen.getByText('4 séances · 27 exercices · 86 séries')).toBeOnTheScreen();
     expect(screen.getByTestId('custom-programs-empty')).toBeOnTheScreen();
     expect(screen.getByText('Aucun programme personnalisé')).toBeOnTheScreen();
 
@@ -161,9 +162,9 @@ describe('ProgramsScreen', () => {
     expect(screen.getByText('Programme dupliqué')).toBeOnTheScreen();
     expect(stateStore.getState().programs).toHaveLength(1);
     const copy = stateStore.getState().programs[0];
-    expect(copy.name).toBe('Full body maison (copie)');
-    expect(copy.sessions.map((session) => session.exercises.length)).toEqual([10, 10]);
-    expect(screen.getByText('Full body maison (copie)')).toBeOnTheScreen();
+    expect(copy.name).toBe('Push / Pull maison (copie)');
+    expect(copy.sessions.map((session) => session.exercises.length)).toEqual([7, 7, 7, 6]);
+    expect(screen.getByText('Push / Pull maison (copie)')).toBeOnTheScreen();
   });
 
   it('renomme et supprime un programme avec confirmation', async () => {
@@ -218,7 +219,8 @@ describe('ProgramsScreen', () => {
     expect(
       screen.getAllByLabelText(/^Ouvrir /).map((node) => node.props.accessibilityLabel)
     ).toEqual([
-      'Ouvrir Full body maison, Prédéfini, 2 séances · 20 exercices · 64 séries',
+      'Ouvrir Push / Pull maison, Prédéfini, 4 séances · 27 exercices · 86 séries',
+      'Ouvrir PPL salle, Prédéfini, 6 séances · 39 exercices · 125 séries',
       'Ouvrir Alpha, Personnalisé, 1 séance · 0 exercice · 0 série',
       'Ouvrir Bravo, Personnalisé, 1 séance · 0 exercice · 0 série',
       'Ouvrir Charlie, Personnalisé, 1 séance · 0 exercice · 0 série',
@@ -234,7 +236,8 @@ describe('ProgramsScreen', () => {
     expect(
       screen.getAllByLabelText(/^Ouvrir /).map((node) => node.props.accessibilityLabel)
     ).toEqual([
-      'Ouvrir Full body maison, Prédéfini, 2 séances · 20 exercices · 64 séries',
+      'Ouvrir Push / Pull maison, Prédéfini, 4 séances · 27 exercices · 86 séries',
+      'Ouvrir PPL salle, Prédéfini, 6 séances · 39 exercices · 125 séries',
       'Ouvrir Bravo, Personnalisé, 1 séance · 0 exercice · 0 série',
       'Ouvrir Alpha, Personnalisé, 1 séance · 0 exercice · 0 série',
       'Ouvrir Charlie, Personnalisé, 1 séance · 0 exercice · 0 série',
@@ -248,20 +251,24 @@ describe('ProgramDetailScreen', () => {
     await resetStore();
   });
 
-  it('affiche le programme prédéfini, le duplique et démarre une séance A/B', async () => {
+  it('affiche le programme prédéfini, le duplique et démarre une séance Push / Pull', async () => {
     const onBack = jest.fn();
     const onStartSession = jest.fn();
     await renderDetail(PRESET_PROGRAM_ID, { onBack, onStartSession });
 
-    expect(screen.getByRole('header', { name: 'Full body maison' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Push / Pull maison' })).toBeOnTheScreen();
     expect(screen.getByText('Programme prédéfini')).toBeOnTheScreen();
     expect(screen.getByTestId('program-summary')).toHaveTextContent(
-      '2 séances · 20 exercices · 64 séries'
+      '4 séances · 27 exercices · 86 séries'
     );
     const sessionA = screen.getByTestId('session-card-A');
     const sessionB = screen.getByTestId('session-card-B');
-    expect(within(sessionA).getByText('10 exercices')).toBeOnTheScreen();
-    expect(within(sessionB).getByText('10 exercices')).toBeOnTheScreen();
+    const sessionC = screen.getByTestId('session-card-C');
+    const sessionD = screen.getByTestId('session-card-D');
+    expect(within(sessionA).getByText('7 exercices')).toBeOnTheScreen();
+    expect(within(sessionB).getByText('7 exercices')).toBeOnTheScreen();
+    expect(within(sessionC).getByText('7 exercices')).toBeOnTheScreen();
+    expect(within(sessionD).getByText('6 exercices')).toBeOnTheScreen();
     expect(screen.getByText('Pompes')).toBeOnTheScreen();
     expect(screen.queryByTestId('rename-program-detail-button')).toBeNull();
     expect(screen.queryByTestId('delete-program-detail-button')).toBeNull();
@@ -272,11 +279,11 @@ describe('ProgramDetailScreen', () => {
       screen.getAllByText(
         'Programme prédéfini en lecture seule : duplique-le pour modifier ses séances.'
       )
-    ).toHaveLength(2);
+    ).toHaveLength(4);
 
     await fireEvent.press(screen.getByTestId('duplicate-program-detail-button'));
     expect(screen.getByText('Programme dupliqué')).toBeOnTheScreen();
-    expect(stateStore.getState().programs[0].name).toBe('Full body maison (copie)');
+    expect(stateStore.getState().programs[0].name).toBe('Push / Pull maison (copie)');
 
     await fireEvent.press(screen.getByTestId('start-session-A'));
     expect(stateStore.getState().active?.session).toBe('A');
@@ -423,11 +430,11 @@ describe('ProgramDetailScreen', () => {
 
     await fireEvent.press(screen.getByTestId('start-session-B'));
     expect(onStartSession).toHaveBeenLastCalledWith('B');
-    expect(screen.getByTestId('start-session-B')).toHaveTextContent('Reprendre la séance B');
+    expect(screen.getByTestId('start-session-B')).toHaveTextContent('Reprendre Pull A');
     expect(screen.getByTestId('start-session-B').props.accessibilityState).toEqual({
       disabled: false,
     });
-    expect(screen.getByTestId('start-session-A')).toHaveTextContent('Commencer la séance A');
+    expect(screen.getByTestId('start-session-A')).toHaveTextContent('Commencer Push A');
     expect(screen.getByTestId('start-session-A').props.accessibilityState).toEqual({
       disabled: true,
     });
@@ -455,7 +462,7 @@ describe('Sélection de programme depuis l’écran Séances', () => {
     expect(screen.getByRole('button', { name: 'Programmes' })).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('open-programs-button'));
     expect(onOpenPrograms).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance A');
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push A');
   });
 
   it('affiche la séance personnalisée sélectionnée et permet de revenir au prédéfini', async () => {
@@ -477,7 +484,7 @@ describe('Sélection de programme depuis l’écran Séances', () => {
     expect(stateStore.getState().selectedProgramId).toBe(PRESET_PROGRAM_ID);
     expect(stateStore.getState().selectedProgramSessionId).toBeNull();
     expect(screen.queryByTestId('custom-selection-banner')).toBeNull();
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance A');
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push A');
     expect(appStateSchema.safeParse(stateStore.getState()).success).toBe(true);
   });
 

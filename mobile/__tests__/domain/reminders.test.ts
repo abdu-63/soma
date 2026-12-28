@@ -82,9 +82,13 @@ describe('modèle des rappels (P3.1)', () => {
     expect(validateReminderSettings(enabledReminders({ days: [1.5] })).ok).toBe(false);
     expect(validateReminderSettings(enabledReminders({ timezone: 'Mars/Olympus' })).ok).toBe(false);
     expect(
-      validateReminderSettings(enabledReminders({ programId: PRESET_PROGRAM_ID, sessionId: 'C' }))
+      validateReminderSettings(enabledReminders({ programId: PRESET_PROGRAM_ID, sessionId: 'Z' }))
         .ok
     ).toBe(false);
+    expect(
+      validateReminderSettings(enabledReminders({ programId: PRESET_PROGRAM_ID, sessionId: 'C' }))
+        .ok
+    ).toBe(true);
     expect(
       validateReminderSettings(enabledReminders({ programId: 'inconnu', sessionId: null }), [
         program,

@@ -70,41 +70,42 @@ describe('SeancesScreen', () => {
     await stateStore.flush();
   });
 
-  it('affiche la carte prochaine séance, les 10 exercices de A et 32 séries', async () => {
+  it('affiche la carte prochaine séance, les 7 exercices de Push A et 22 séries', async () => {
     await renderSeances();
 
     expect(screen.getByRole('header', { name: 'Séances' })).toBeOnTheScreen();
     expect(screen.getByText('Prochaine séance')).toBeOnTheScreen();
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance A');
-    expect(screen.getByTestId('hero-meta')).toHaveTextContent('10 exercices · 32 séries · ~45 min');
-    expect(screen.getByTestId('list-count')).toHaveTextContent('10 exercices · 32 séries');
-    expect(screen.getAllByText(/^Repos \d+ s$/)).toHaveLength(10);
-    expect(screen.getByRole('link', { name: 'weighttraining.guide' })).toBeOnTheScreen();
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push A');
+    expect(screen.getByTestId('hero-meta')).toHaveTextContent('7 exercices · 22 séries · ~40 min');
+    expect(screen.getByTestId('list-count')).toHaveTextContent('7 exercices · 22 séries');
+    expect(screen.getAllByText(/^Repos \d+ s$/)).toHaveLength(7);
+    expect(screen.queryByRole('link', { name: 'weighttraining.guide' })).toBeNull();
     expect(screen.getByRole('link', { name: 'RepDB (repdb.co)' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Commencer la séance A' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Commencer Push A' })).toBeOnTheScreen();
     expect(screen.getByText('La séance reste en cours même si tu fermes l’app.')).toBeOnTheScreen();
 
     const tabA = screen.getByTestId('seg-A');
     const tabB = screen.getByTestId('seg-B');
+    const tabC = screen.getByTestId('seg-C');
+    const tabD = screen.getByTestId('seg-D');
     expect(tabA.props.accessibilityState).toEqual({ selected: true, disabled: false });
     expect(tabB.props.accessibilityState).toEqual({ selected: false, disabled: false });
+    expect(tabC.props.accessibilityState).toEqual({ selected: false, disabled: false });
+    expect(tabD.props.accessibilityState).toEqual({ selected: false, disabled: false });
 
     const expectedIds = [
-      'pompes',
-      'tractions-pronation',
-      'dips',
-      'curl',
-      'squat',
-      'gainage',
-      'pompes-declinees',
-      'crunch-lateral',
-      'superman',
-      'mollets',
+      'push-up',
+      'decline-push-up',
+      'bench-dips',
+      'diamond-push-ups',
+      'lateral-raise',
+      'lying-leg-raise',
+      'reverse-crunches',
     ];
     expectedIds.forEach((id) => {
       expect(screen.getByTestId(`exercise-card-${id}`)).toBeOnTheScreen();
     });
-    expect(screen.getAllByTestId(/^exercise-card-/)).toHaveLength(10);
+    expect(screen.getAllByTestId(/^exercise-card-/)).toHaveLength(7);
   });
 
   it('change de séance via le sélecteur segmenté et met à jour le stateStore', async () => {
@@ -113,25 +114,33 @@ describe('SeancesScreen', () => {
     await fireEvent.press(screen.getByTestId('seg-B'));
 
     expect(stateStore.getState().selectedSession).toBe('B');
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance B');
-    expect(screen.getByTestId('list-count')).toHaveTextContent('10 exercices · 32 séries');
-    expect(screen.getByTestId('exercise-card-pompes-diamant')).toBeOnTheScreen();
-    expect(screen.queryByTestId('exercise-card-tractions-pronation')).toBeNull();
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Pull A');
+    expect(screen.getByTestId('list-count')).toHaveTextContent('7 exercices · 23 séries');
+    expect(screen.getByTestId('exercise-card-pull-up')).toBeOnTheScreen();
+    expect(screen.queryByTestId('exercise-card-push-up')).toBeNull();
 
     const tabA = screen.getByTestId('seg-A');
     const tabB = screen.getByTestId('seg-B');
     expect(tabA.props.accessibilityState).toEqual({ selected: false, disabled: false });
     expect(tabB.props.accessibilityState).toEqual({ selected: true, disabled: false });
+
+    await fireEvent.press(screen.getByTestId('seg-C'));
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push B');
+    expect(screen.getByTestId('exercise-card-side-plank')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('seg-D'));
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Pull B');
+    expect(screen.getByTestId('exercise-card-y-au-sol')).toBeOnTheScreen();
   });
 
   it('ouvre la fiche exercice en feuille modale puis la ferme', async () => {
     await renderSeances();
 
-    await fireEvent.press(screen.getByTestId('exercise-card-pompes'));
+    await fireEvent.press(screen.getByTestId('exercise-card-push-up'));
 
     const sheet = screen.getByTestId('exercise-detail-sheet');
     expect(sheet).toBeOnTheScreen();
-    expect(within(sheet).getByText('Séance A · Exercice 1 sur 10')).toBeOnTheScreen();
+    expect(within(sheet).getByText('Push A · Exercice 1 sur 7')).toBeOnTheScreen();
     expect(within(sheet).getByText('Repos 90 s')).toBeOnTheScreen();
     expect(within(sheet).getByText(/Corps gainé, coudes à 45°/)).toBeOnTheScreen();
     expect(within(sheet).getByText('4 × 8-15')).toBeOnTheScreen();
@@ -142,7 +151,7 @@ describe('SeancesScreen', () => {
       expect(screen.queryByTestId('exercise-detail-sheet')).toBeNull();
     });
 
-    await fireEvent.press(screen.getByTestId('exercise-card-pompes'));
+    await fireEvent.press(screen.getByTestId('exercise-card-push-up'));
     await fireEvent.press(
       screen.getByTestId('exercise-detail-sheet-scrim', { includeHiddenElements: true })
     );
@@ -151,7 +160,7 @@ describe('SeancesScreen', () => {
     });
   });
 
-  it('suit l’alternance A/B de l’historique et la progression hebdomadaire', async () => {
+  it('suit le cycle des séances de l’historique et la progression hebdomadaire', async () => {
     stateStore.setState(
       stateWith({
         selectedSession: 'B',
@@ -163,8 +172,8 @@ describe('SeancesScreen', () => {
     await renderSeances();
 
     expect(screen.getByText('Prochaine séance')).toBeOnTheScreen();
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance B');
-    expect(screen.getByLabelText('1 séance sur 3 cette semaine')).toBeOnTheScreen();
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Pull A');
+    expect(screen.getByLabelText('1 séance sur 4 cette semaine')).toBeOnTheScreen();
   });
 
   it('affiche « Séance au choix » quand la séance sélectionnée diffère de la suggestion', async () => {
@@ -179,6 +188,6 @@ describe('SeancesScreen', () => {
     await renderSeances();
 
     expect(screen.getByText('Séance au choix')).toBeOnTheScreen();
-    expect(screen.getByTestId('hero-title')).toHaveTextContent('Séance A');
+    expect(screen.getByTestId('hero-title')).toHaveTextContent('Push A');
   });
 });

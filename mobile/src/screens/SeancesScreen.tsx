@@ -4,10 +4,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
   PRESET_PROGRAM_ID,
-  PROGRAM,
   countDone,
   findResolvedProgram,
+  isPresetProgramId,
+  isPresetSessionFor,
   nextSuggestedFromHistory,
+  presetDefinition,
+  presetProgramNote,
+  presetSession,
+  presetSessionBadge,
   resolveAppStateSession,
   sessionTitleFromName,
   totalSetsOf,
@@ -106,7 +111,11 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
   const resolved = resolveAppStateSession(state);
   const active = state.active;
   const isCustom = resolved.kind === 'custom';
-  const suggested = nextSuggestedFromHistory(state.history);
+  const presetProgramId = isPresetProgramId(state.selectedProgramId)
+    ? state.selectedProgramId
+    : PRESET_PROGRAM_ID;
+  const presetSessions = presetDefinition(presetProgramId)?.sessions ?? [];
+  const suggested = nextSuggestedFromHistory(state.history, presetProgramId);
   const { weekDone, activityWeeks, setsLast7Days } = buildHomeStats(state.history);
   const activityDoneDays = activityWeeks.reduce(
     (total, week) => total + week.filter((day) => day.done).length,
@@ -119,7 +128,7 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
   const sessionLetter =
     resolved.kind === 'custom'
       ? resolved.sessionName.trim().charAt(0).toUpperCase() || '•'
-      : resolved.sessionId;
+      : presetSessionBadge(resolved.programId, resolved.sessionId);
 
   const eyebrow = active
     ? 'Séance en cours'
@@ -137,7 +146,11 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
     ? 'Reprendre la séance'
     : isCustom
       ? 'Commencer la séance'
-      : `Commencer la séance ${resolved.sessionId}`;
+      : `Commencer ${resolved.sessionName}`;
+  const sessionFocus =
+    resolved.kind === 'preset'
+      ? presetSession(resolved.programId, resolved.sessionId)?.subtitle
+      : undefined;
   const canStart = active !== null || resolved.exercises.length > 0;
 
   const detailExercise = detail ? (detail.exercises[detail.index] ?? null) : null;
@@ -149,10 +162,9 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
     detail.sessionId === state.active.session
       ? state.active
       : null;
-  const selectedCustomProgram =
-    state.selectedProgramId !== PRESET_PROGRAM_ID
-      ? findResolvedProgram(state.selectedProgramId, state.programs)
-      : null;
+  const selectedCustomProgram = !isPresetProgramId(state.selectedProgramId)
+    ? findResolvedProgram(state.selectedProgramId, state.programs)
+    : null;
   const selectedCustomSession =
     selectedCustomProgram?.sessions.find(
       (candidate) => candidate.id === state.selectedProgramSessionId
@@ -273,7 +285,7 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
               </AppText>
             ) : null}
             <Button
-              label="Revenir au Full body maison"
+              label="Revenir aux programmes prédéfinis"
               variant="soft"
               onPress={clearProgramSelection}
               disabled={active !== null}
@@ -330,6 +342,11 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
               style={{ marginTop: spacing[6] }}>
               {meta}
             </AppText>
+            {sessionFocus ? (
+              <AppText variant="footnote" color="text3" style={{ marginTop: spacing[4] }}>
+                {sessionFocus}
+              </AppText>
+            ) : null}
           </Surface>
 
           <Surface
@@ -536,26 +553,20 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
 
         <View style={{ marginTop: spacing[22] }}>
           <SegmentedControl
-            options={[
-              {
-                value: 'A',
-                label: PROGRAM.A.title,
-                sublabel: `${PROGRAM.A.exercises.length} exercices`,
-                testID: 'seg-A',
-              },
-              {
-                value: 'B',
-                label: PROGRAM.B.title,
-                sublabel: `${PROGRAM.B.exercises.length} exercices`,
-                testID: 'seg-B',
-              },
-            ]}
+            options={presetSessions.map((session) => ({
+              value: session.id,
+              label: session.title,
+              sublabel: `${session.exercises.length} exercices`,
+              testID: `seg-${session.id}`,
+            }))}
             value={
               state.active &&
-              state.active.programId === PRESET_PROGRAM_ID &&
-              (state.active.session === 'A' || state.active.session === 'B')
+              state.active.programId === presetProgramId &&
+              isPresetSessionFor(presetProgramId, state.active.session)
                 ? state.active.session
-                : state.selectedSession
+                : isPresetSessionFor(presetProgramId, state.selectedSession)
+                  ? state.selectedSession
+                  : (presetSessions[0]?.id ?? 'A')
             }
             onChange={selectSession}
             disabled={state.active !== null}
@@ -567,7 +578,8 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
             color="text3"
             align="center"
             style={{ marginTop: spacing[10] }}>
-            3 séances par semaine, en alternant A et B · repos 60–90 s
+            {presetProgramNote(presetProgramId) ??
+              '5 min d’échauffement avant chaque séance · repos 60–90 s'}
           </AppText>
         </View>
 
@@ -625,7 +637,7 @@ export function SeancesScreen({ onStart, onOpenPrograms, onOpenCoach }: SeancesS
           </View>
         )}
 
-        <CreditText prefix="Illustrations animées adaptées de " />
+        <CreditText />
       </Screen>
 
       <ExerciseDetailSheet

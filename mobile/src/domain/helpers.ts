@@ -1,12 +1,14 @@
+import { isPresetSessionFor, nextPresetSessionIdFor, presetSessionIds } from './presets';
 import type {
   ActiveWorkout,
   Exercise,
+  LegacySessionId,
   Program,
   ProgramSession,
   SessionId,
   WorkoutLog,
 } from './types';
-import { isPresetSessionId } from './workout';
+import { PRESET_PROGRAM_ID } from './types';
 
 export const MAX_HISTORY = 100;
 export const MAX_HOLD_MS = 4 * 60 * 60 * 1000;
@@ -38,8 +40,11 @@ export function fmtHold(ms: number): string {
 }
 
 export function timedTargetSec(ex: Pick<Exercise, 'reps'> | null | undefined): number {
-  const match = /^(\d+)\s*s$/.exec(ex && ex.reps ? ex.reps : '');
-  return match ? Number(match[1]) : 0;
+  const match = /^(\d+)(?:\s*-\s*(\d+))?\s*s(?:\s+par\s+(?:bras|jambe|côté))?$/.exec(
+    ex && ex.reps ? ex.reps.trim() : ''
+  );
+  if (!match) return 0;
+  return Number(match[2] ?? match[1]);
 }
 
 export function totalSetsOf(session: Pick<ProgramSession, 'exercises'>): number {
@@ -62,8 +67,8 @@ function sessionExercises(
   active: Pick<ActiveWorkout, 'session' | 'exercises'>,
   program?: Program
 ): readonly Exercise[] {
-  if (program && isPresetSessionId(active.session)) {
-    return program[active.session]?.exercises ?? [];
+  if (program && isPresetSessionFor(PRESET_PROGRAM_ID, active.session)) {
+    return program[active.session as LegacySessionId]?.exercises ?? [];
   }
   return active.exercises;
 }
@@ -77,13 +82,23 @@ export function sessionFinished(
 }
 
 export function nextSuggestedFromHistory(
-  history: readonly Pick<WorkoutLog, 'session' | 'finishedAt'>[] | null | undefined
+  history:
+    | readonly (Pick<WorkoutLog, 'session' | 'finishedAt'> & { programId?: string })[]
+    | null
+    | undefined,
+  programId: string = PRESET_PROGRAM_ID
 ): SessionId {
-  if (!history || !history.length) return 'A';
-  const presetLogs = history.filter((log) => isPresetSessionId(log.session));
-  if (!presetLogs.length) return 'A';
+  const ids = presetSessionIds(programId);
+  const fallback = ids[0] ?? ('A' as SessionId);
+  if (!history || !history.length) return fallback;
+  const presetLogs = history.filter(
+    (log) =>
+      (log.programId ?? PRESET_PROGRAM_ID) === programId &&
+      isPresetSessionFor(programId, log.session)
+  );
+  if (!presetLogs.length) return fallback;
   const latest = presetLogs.reduce((a, b) => (b.finishedAt > a.finishedAt ? b : a), presetLogs[0]);
-  return latest.session === 'A' ? 'B' : 'A';
+  return nextPresetSessionIdFor(programId, latest.session);
 }
 
 export function nextExerciseIndex(

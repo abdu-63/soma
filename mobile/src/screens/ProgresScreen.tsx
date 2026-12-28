@@ -676,9 +676,23 @@ export function ProgresScreen({
           </Pressable>
         ) : null}
 
-        <CreditText
-          prefix={`Soma v${appVersion} · Sans compte, tes données restent uniquement sur cet appareil. Illustrations adaptées de `}
-        />
+        <SectionHead title="À propos" />
+        <SectionCard testID="about-card">
+          <View
+            style={{
+              paddingHorizontal: spacing[16],
+              paddingTop: spacing[14],
+              gap: spacing[4],
+            }}>
+            <AppText variant="bodyStrong" style={{ fontSize: 15 }}>
+              {`Soma v${appVersion}`}
+            </AppText>
+            <AppText variant="footnote" color="text3">
+              Sans compte, tes données restent uniquement sur cet appareil.
+            </AppText>
+          </View>
+          <CreditText prefix="Illustrations et données d’exercices" />
+        </SectionCard>
       </Screen>
 
       <ImportDataSheet

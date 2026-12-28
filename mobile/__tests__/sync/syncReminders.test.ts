@@ -264,7 +264,7 @@ describe('synchronisation des rappels via user_settings (P3.1)', () => {
         reminder_days: [0, 9, 2],
         reminder_time: '99:99',
         reminder_program_id: 'full-body-maison',
-        reminder_session_id: 'C',
+        reminder_session_id: 'Z',
       })
     ).toEqual({
       enabled: false,

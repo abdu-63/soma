@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { getExerciseImage, pad2 } from '@/domain';
+import { pad2, timedTargetSec } from '@/domain';
 import type { ActiveWorkout, Exercise } from '@/domain';
 import { useTheme } from '@/theme';
-import { AppText } from '@/ui';
+import { AppText, ExerciseImage } from '@/ui';
 
 export interface ExerciseCardProps {
   exercise: Exercise;
@@ -87,9 +87,8 @@ function ActiveState({
 export function ExerciseCard({ exercise, index, active, onOpen }: ExerciseCardProps) {
   const { theme, accessibility } = useTheme();
   const { colors, radii } = theme;
-  const imageSource = getExerciseImage(exercise.id);
-  const isTimed = exercise.reps.trim().endsWith(' s');
-  const badgeLabel = exercise.id === 'gainage' || isTimed ? 'Maintien' : pad2(index + 1);
+  const isTimed = timedTargetSec(exercise) > 0;
+  const badgeLabel = isTimed ? 'Maintien' : pad2(index + 1);
   const activeState = active ? getActiveState(active, exercise, index) : null;
   const activeStateLabel = activeState
     ? [
@@ -136,17 +135,12 @@ export function ExerciseCard({ exercise, index, active, onOpen }: ExerciseCardPr
             borderColor: colors.mediaLine,
           },
         ]}>
-        {imageSource !== undefined ? (
-          <Image
-            source={imageSource}
-            style={styles.image}
-            resizeMode="contain"
-            accessible={false}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Ionicons name="barbell-outline" size={40} color={colors.text3} accessible={false} />
-        )}
+        <ExerciseImage
+          exerciseId={exercise.id}
+          alt={exercise.alt}
+          compactPlaceholder
+          style={styles.image}
+        />
         <View
           style={[
             styles.numberBadge,

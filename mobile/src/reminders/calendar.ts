@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import {
-  PRESET_PROGRAM_ID,
+  isPresetProgramId,
   resolveWorkoutSession,
   type AppState,
   type WorkoutTarget,
@@ -250,7 +250,9 @@ export function reminderCalendarEventTitle(
   sessionId: string,
   sessionName: string
 ): string {
-  if (programId === PRESET_PROGRAM_ID) return `Soma — Séance ${sessionId}`;
+  if (isPresetProgramId(programId)) {
+    return `Soma — ${sessionName.trim() || `Séance ${sessionId}`}`;
+  }
   const trimmed = sessionName.trim();
   if (trimmed.length === 0) return 'Soma — Séance';
   const label = /^séance\b/i.test(trimmed) ? trimmed : `Séance ${trimmed}`;

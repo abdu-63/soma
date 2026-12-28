@@ -204,7 +204,7 @@ describe('CoachScreen — chat, quota, erreurs et repli manuel', () => {
     const sent = cloud.invokeCoach.mock.calls[0]?.[0];
     expect(sent?.message).toBe('Propose une séance jambes');
     expect(sent?.conversationId).toBeNull();
-    expect(sent?.context.activeProgramName).toBe('Full body maison');
+    expect(sent?.context.activeProgramName).toBe('Push / Pull maison');
     expect(sent?.context.programsSummary).toContain('Maison');
     expect(sent?.context.historySummary).toContain('Aucune séance terminée');
     expect(JSON.stringify(sent?.context)).not.toContain('alice@example.fr');

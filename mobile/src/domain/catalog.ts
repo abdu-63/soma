@@ -1,3 +1,5 @@
+import { GYM_EXERCISES } from './gymExercises';
+import { LEGACY_EXERCISES } from './legacyProgram';
 import { ALL_EXERCISES } from './program';
 import { EQUIPMENT_TYPES, EXERCISE_LEVELS, MUSCLE_GROUPS } from './types';
 import type { Equipment, Exercise, Level, MuscleGroup } from './types';
@@ -22,9 +24,13 @@ export const EQUIPMENT_LABELS: Readonly<Record<Equipment, string>> = {
   bodyweight: 'Poids du corps',
   dumbbell: 'Haltère',
   chair: 'Chaise',
+  table: 'Table',
   bench: 'Banc',
   'pull-up-bar': 'Barre fixe',
   'resistance-band': 'Élastique',
+  barbell: 'Barre',
+  machine: 'Machine',
+  cable: 'Poulie',
 };
 
 export const LEVEL_LABELS: Readonly<Record<Level, string>> = {
@@ -204,7 +210,12 @@ export const CATALOG_ADDITIONS: readonly Exercise[] = [
   },
 ];
 
-export const CATALOG: readonly Exercise[] = [...ALL_EXERCISES, ...CATALOG_ADDITIONS];
+export const CATALOG: readonly Exercise[] = [
+  ...ALL_EXERCISES,
+  ...LEGACY_EXERCISES,
+  ...CATALOG_ADDITIONS,
+  ...GYM_EXERCISES,
+];
 
 export interface ExerciseFilter {
   query?: string;

@@ -35,8 +35,10 @@ function activeFor(session: 'A' | 'B'): ActiveWorkout {
 
 describe('helpers de séance', () => {
   it('totalSetsOf additionne les séries de la séance', () => {
-    expect(totalSetsOf(PROGRAM.A)).toBe(32);
-    expect(totalSetsOf(PROGRAM.B)).toBe(32);
+    expect(totalSetsOf(PROGRAM.A)).toBe(22);
+    expect(totalSetsOf(PROGRAM.B)).toBe(23);
+    expect(totalSetsOf(PROGRAM.C)).toBe(22);
+    expect(totalSetsOf(PROGRAM.D)).toBe(19);
     expect(totalSetsOf({ exercises: [] })).toBe(0);
   });
 
@@ -87,6 +89,8 @@ describe('helpers de séance', () => {
         estimate: 5,
         exercises: [{ ...PROGRAM.B.exercises[0], sets: 2 }],
       },
+      C: { ...emptySession, id: 'C' },
+      D: { ...emptySession, id: 'D' },
     };
     const activeB: ActiveWorkout = {
       ...activeFor('B'),
@@ -120,19 +124,21 @@ describe('helpers de séance', () => {
     expect(nextExerciseIndex(active, 0)).toBe(0);
   });
 
-  it('nextSuggestedFromHistory alterne A/B depuis la séance la plus récente', () => {
+  it('nextSuggestedFromHistory suit le cycle A → B → C → D → A depuis la séance la plus récente', () => {
     expect(nextSuggestedFromHistory(null)).toBe('A');
     expect(nextSuggestedFromHistory(undefined)).toBe('A');
     expect(nextSuggestedFromHistory([])).toBe('A');
     expect(nextSuggestedFromHistory([{ session: 'A', finishedAt: 100 }])).toBe('B');
-    expect(nextSuggestedFromHistory([{ session: 'B', finishedAt: 100 }])).toBe('A');
+    expect(nextSuggestedFromHistory([{ session: 'B', finishedAt: 100 }])).toBe('C');
+    expect(nextSuggestedFromHistory([{ session: 'C', finishedAt: 100 }])).toBe('D');
+    expect(nextSuggestedFromHistory([{ session: 'D', finishedAt: 100 }])).toBe('A');
     expect(
       nextSuggestedFromHistory([
         { session: 'A', finishedAt: 100 },
         { session: 'B', finishedAt: 300 },
         { session: 'A', finishedAt: 200 },
       ])
-    ).toBe('A');
+    ).toBe('C');
     expect(
       nextSuggestedFromHistory([
         { session: 'B', finishedAt: 100 },
@@ -179,7 +185,10 @@ describe('helpers de temps', () => {
     expect(timedTargetSec({ reps: '8-15' })).toBe(0);
     expect(timedTargetSec({ reps: 'max' })).toBe(0);
     expect(timedTargetSec({ reps: '12-15 par jambe' })).toBe(0);
-    expect(timedTargetSec({ reps: ' 40 s' })).toBe(0);
+    expect(timedTargetSec({ reps: ' 40 s' })).toBe(40);
+    expect(timedTargetSec({ reps: '20-30 s' })).toBe(30);
+    expect(timedTargetSec({ reps: '30 s par côté' })).toBe(30);
+    expect(timedTargetSec({ reps: 'max - 2' })).toBe(0);
     expect(timedTargetSec(null)).toBe(0);
     expect(timedTargetSec(undefined)).toBe(0);
   });

@@ -4,6 +4,7 @@ export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { CreditText, type CreditTextProps } from './CreditText';
 export { ExitConfirmDialog, type ExitConfirmDialogProps } from './ExitConfirmDialog';
+export { ExerciseImage, type ExerciseImageProps } from './ExerciseImage';
 export { GlassTabBar } from './GlassTabBar';
 export { IconButton, type IconButtonProps } from './IconButton';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';

@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { getExerciseImage } from '@/domain';
 import type { ActiveWorkout, Exercise } from '@/domain';
 import { useTheme } from '@/theme';
-import { AppText } from '@/ui';
+import { AppText, ExerciseImage } from '@/ui';
 
 export interface ExerciseGridProps {
   active: ActiveWorkout;
@@ -52,7 +51,6 @@ export function ExerciseGrid({ active, onJump }: ExerciseGridProps) {
       <View style={[styles.grid, { marginTop: spacing[10], gap: spacing[8] }]}>
         {exercises.map((exercise, index) => {
           const status = describeExercise(active, exercise, index);
-          const imageSource = getExerciseImage(exercise.id);
           return (
             <Pressable
               key={`${exercise.id}-${index}`}
@@ -86,22 +84,12 @@ export function ExerciseGrid({ active, onJump }: ExerciseGridProps) {
                     borderColor: theme.highContrast ? colors.lineStrong : colors.line,
                   },
                 ]}>
-                {imageSource !== undefined ? (
-                  <Image
-                    source={imageSource}
-                    style={styles.thumbImage}
-                    resizeMode="contain"
-                    accessible={false}
-                    accessibilityIgnoresInvertColors
-                  />
-                ) : (
-                  <Ionicons
-                    name="barbell-outline"
-                    size={30}
-                    color={colors.text3}
-                    accessible={false}
-                  />
-                )}
+                <ExerciseImage
+                  exerciseId={exercise.id}
+                  alt={exercise.alt}
+                  compactPlaceholder
+                  style={styles.thumbImage}
+                />
                 <View
                   style={[
                     styles.badge,

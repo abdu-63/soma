@@ -1,7 +1,7 @@
 import { pad2 } from '@/domain';
 import type { WorkoutLog } from '@/domain';
 
-export const WEEK_GOAL = 3;
+export const WEEK_GOAL = 4;
 export const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as const;
 export const DAY_NAMES = [
   'lundi',
@@ -133,26 +133,32 @@ export function weekMessage(weekDone: number, hasHistory: boolean): TextPart[] {
       },
     ];
   }
-  if (weekDone === 2) {
+  if (weekDone === WEEK_GOAL - 1) {
     return [
       { text: 'Plus qu’une séance', strong: true },
-      { text: ' pour boucler tes 3 séances de la semaine.' },
+      { text: ` pour boucler tes ${WEEK_GOAL} séances de la semaine.` },
+    ];
+  }
+  if (weekDone === 2) {
+    return [
+      { text: 'Bien lancé.', strong: true },
+      { text: ` Encore 2 séances pour atteindre ton objectif de ${WEEK_GOAL} séances.` },
     ];
   }
   if (weekDone === 1) {
     return [
       { text: 'Bien lancé.', strong: true },
-      { text: ' Encore 2 séances pour atteindre ton objectif hebdo.' },
+      { text: ` Encore ${WEEK_GOAL - 1} séances pour atteindre ton objectif hebdo.` },
     ];
   }
   return hasHistory
     ? [
         { text: 'Nouvelle semaine.', strong: true },
-        { text: ' Trois séances suffisent pour tenir le rythme.' },
+        { text: ` ${WEEK_GOAL} séances suffisent pour tenir le rythme.` },
       ]
     : [
         { text: 'On commence ?', strong: true },
-        { text: ' Trois séances par semaine suffisent pour lancer la machine.' },
+        { text: ` ${WEEK_GOAL} séances par semaine suffisent pour lancer la machine.` },
       ];
 }
 
@@ -210,23 +216,25 @@ export function historyMeta(log: WorkoutLog): string {
 
 export const PROGRESS_TIPS: readonly (readonly TextPart[])[] = [
   [
-    { text: 'Descente lente de ' },
-    { text: '3 s', strong: true },
-    { text: ' sur chaque répétition.' },
+    { text: 'Échauffement de ' },
+    { text: '5 min', strong: true },
+    { text: ' avant chaque séance.' },
   ],
   [
-    { text: 'Pause de ' },
-    { text: '1 s', strong: true },
-    { text: ' en bas des pompes et des dips.' },
+    { text: 'Repos de ' },
+    { text: '60 à 90 s', strong: true },
+    { text: ', et de 2 à 3 min sur les tractions.' },
   ],
   [
-    { text: 'Exercices à un bras ou une jambe pour l’haltère de ' },
-    { text: '6 kg', strong: true },
-    { text: '.' },
+    { text: 'Garde ' },
+    { text: '1 à 2 reps en réserve', strong: true },
+    { text: ' à chaque série.' },
   ],
   [
-    { text: 'Dès que tu atteins le haut de la fourchette partout, passe à la ' },
-    { text: 'variante plus dure', strong: true },
-    { text: '.' },
+    { text: 'Tractions : quand ' },
+    { text: '6 × 1', strong: true },
+    {
+      text: ' est facile, passe à 6 × 2 puis 5 × 3. Teste ton maximum toutes les 2 semaines au début de Pull A.',
+    },
   ],
 ];
