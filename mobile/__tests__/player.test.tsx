@@ -330,7 +330,7 @@ describe('démarrage et reprise', () => {
       </ThemeProvider>
     );
 
-    await fireEvent.press(screen.getByTestId('exercise-card-decline-push-up'));
+    await fireEvent.press(screen.getByTestId('exercise-card-pompes-inclinees'));
     expect(screen.getByRole('button', { name: 'Continuer la séance' })).toBeOnTheScreen();
   });
 });
@@ -395,7 +395,7 @@ describe('lecteur de séance', () => {
     await fireEvent.press(screen.getByTestId('player-skip'));
     expect(stateStore.getState().active?.skipped[0]).toBe(true);
     expect(stateStore.getState().active?.currentIndex).toBe(1);
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes inclinées');
 
     // Verrou anti double-tap : un second appui immédiat ne saute pas un deuxième exercice.
     await fireEvent.press(screen.getByTestId('player-skip'));
@@ -456,7 +456,7 @@ describe('lecteur de séance', () => {
     await seed(restored);
     await renderPlayer();
 
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes inclinées');
     expect(screen.getByTestId('sets-count')).toHaveTextContent('1 sur 3 validée');
     expect(screen.getByTestId('set-dot-0').props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId('player-progress').props.accessibilityValue).toEqual({
@@ -492,7 +492,7 @@ describe('chrono de repos', () => {
     expect(stateStore.getState().active?.done[0]).toEqual([true, true, true, true]);
     expect(stateStore.getState().active?.rest?.advanceTo).toBe(1);
     expect(screen.getByTestId('rest-time')).toHaveTextContent('01:30');
-    expect(screen.getByTestId('rest-next')).toHaveTextContent('Ensuite · Pompes déclinées');
+    expect(screen.getByTestId('rest-next')).toHaveTextContent('Ensuite · Pompes inclinées');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Retirer 15 secondes' }));
     expect(screen.getByTestId('rest-time')).toHaveTextContent('01:15');
@@ -522,7 +522,7 @@ describe('chrono de repos', () => {
     expect(haptic).toHaveBeenCalledWith([18, 40, 18]);
     await advance(300);
     expect(screen.queryByTestId('rest-sheet')).toBeNull();
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes inclinées');
   });
 
   it('résout le repos quand −15 s le fait expirer', async () => {
@@ -541,7 +541,7 @@ describe('chrono de repos', () => {
     expect(stateStore.getState().active?.rest).toBeNull();
     expect(stateStore.getState().active?.currentIndex).toBe(1);
     expect(playChime).not.toHaveBeenCalled();
-    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes déclinées');
+    expect(screen.getByTestId('player-heading')).toHaveTextContent('Pompes inclinées');
     await advance(300);
     expect(screen.queryByTestId('rest-sheet')).toBeNull();
   });

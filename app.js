@@ -43,31 +43,31 @@
   const EXERCISES = {
     'push-up': {
       id: 'push-up', name: 'Pompes', muscles: 'Pectoraux (portion moyenne) · triceps · deltoïde antérieur', sets: 4, reps: '8-15', rest: 90,
-      tip: 'Corps gainé, coudes à 45°.', img: 'assets/push-up-start.webp', imgPeak: 'assets/push-up-peak.webp', alt: 'Pompes au poids du corps, vue de profil',
+      tip: 'Corps gainé, coudes à 45°.', img: 'assets/pompes.webp', alt: 'Pompes au poids du corps, vue de profil',
     },
-    'decline-push-up': {
-      id: 'decline-push-up', name: 'Pompes déclinées', muscles: 'Haut des pectoraux · deltoïde antérieur · triceps', sets: 3, reps: '8-12', rest: 90,
-      tip: 'Pieds sur une chaise.', img: 'assets/decline-push-up-start.webp', imgPeak: 'assets/decline-push-up-peak.webp', alt: 'Pompes déclinées pieds surélevés sur une chaise, vue de profil',
+    'pompes-inclinees': {
+      id: 'pompes-inclinees', name: 'Pompes inclinées', muscles: 'Pectoraux (faisceau inférieur) · triceps · deltoïde antérieur', sets: 3, reps: '10-15', rest: 60,
+      tip: 'Mains sur une chaise ou un rebord, corps gainé et aligné. Descends la poitrine vers le rebord, coudes à 45°, puis pousse pour remonter sans creuser les reins.', img: 'assets/pompes-inclinees.webp', alt: 'Pompes inclinées mains surélevées sur une chaise, vue de profil',
     },
     'bench-dips': {
       id: 'bench-dips', name: 'Dips entre chaises', muscles: 'Triceps · bas des pectoraux', sets: 3, reps: '6-12', rest: 90,
-      tip: 'Mains sur une chaise derrière toi, pieds sur l’autre ; épaules basses.', img: 'assets/bench-dips-start.webp', imgPeak: 'assets/bench-dips-peak.webp', alt: 'Dips entre deux chaises, mains derrière le dos',
+      tip: 'Mains sur une chaise derrière toi, pieds sur l’autre ; épaules basses.', img: 'assets/dips.webp', alt: 'Dips entre deux chaises, mains derrière le dos',
     },
     'diamond-push-ups': {
       id: 'diamond-push-ups', name: 'Pompes diamant', muscles: 'Triceps (latéral, médial) · pectoraux', sets: 3, reps: '6-12', rest: 90,
-      tip: 'Mains rapprochées sous la poitrine.', img: 'assets/diamond-push-ups-start.webp', imgPeak: 'assets/diamond-push-ups-peak.webp', alt: 'Pompes diamant, mains rapprochées sous la poitrine',
+      tip: 'Mains rapprochées sous la poitrine.', img: 'assets/pompes-diamant.webp', alt: 'Pompes diamant, mains rapprochées sous la poitrine',
     },
     'lateral-raise': {
       id: 'lateral-raise', name: 'Élévations latérales', muscles: 'Deltoïde latéral', sets: 3, reps: '12-20 par bras', rest: 60,
-      tip: 'Un bras à la fois, monte jusqu’à l’horizontale.', img: 'assets/lateral-raise-start.webp', imgPeak: 'assets/lateral-raise-peak.webp', alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
+      tip: 'Un bras à la fois, monte jusqu’à l’horizontale.', img: 'assets/elevations-laterales.webp', alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
     },
     'lying-leg-raise': {
       id: 'lying-leg-raise', name: 'Relevés de jambes', muscles: 'Abdos (accent bas)', sets: 3, reps: '10-15', rest: 60,
-      tip: 'Bas du dos plaqué au sol.', img: 'assets/lying-leg-raise-start.webp', imgPeak: 'assets/lying-leg-raise-peak.webp', alt: 'Relevés de jambes allongé au sol',
+      tip: 'Bas du dos plaqué au sol.', img: 'assets/releves-jambes.webp', alt: 'Relevés de jambes allongé au sol',
     },
-    'reverse-crunches': {
-      id: 'reverse-crunches', name: 'Crunch inversé', muscles: 'Abdos (accent bas)', sets: 3, reps: '10-15', rest: 60,
-      tip: 'Décolle le bassin sans élan.', img: 'assets/reverse-crunches-start.webp', imgPeak: 'assets/reverse-crunches-peak.webp', alt: 'Crunch inversé, bassin décollé du sol',
+    'crunch': {
+      id: 'crunch', name: 'Crunch au sol', muscles: 'Grands droits (abdos hauts) · obliques', sets: 3, reps: '12-20', rest: 60,
+      tip: 'Bas du dos plaqué au sol, décolle les omoplates en soufflant, redescends lentement.', img: 'assets/crunch.webp', alt: 'Crunch au sol, mains derrière la tête, buste relevé',
     },
     'dead-hang': {
       id: 'dead-hang', name: 'Suspension à la barre', muscles: 'Poigne · avant-bras', sets: 2, reps: '20 s', rest: 60,
@@ -79,19 +79,19 @@
     },
     'pull-up': {
       id: 'pull-up', name: 'Tractions', muscles: 'Grand dorsal · biceps', sets: 6, reps: '1', rest: 150,
-      tip: 'Répétitions propres, repos 2 à 3 min.', img: 'assets/pull-up-start.webp', imgPeak: 'assets/pull-up-peak.webp', alt: 'Tractions à la barre fixe, vue de dos',
+      tip: 'Répétitions propres, repos 2 à 3 min.', img: 'assets/tractions-pronation.webp', alt: 'Tractions à la barre fixe, vue de dos',
     },
     'negative-pull-ups': {
       id: 'negative-pull-ups', name: 'Tractions négatives', muscles: 'Dos · biceps', sets: 3, reps: '3', rest: 150,
       tip: 'Monte avec une chaise, descends en 5 s. Repos 2 à 3 min.', img: 'assets/negative-pull-ups-start.webp', imgPeak: 'assets/negative-pull-ups-peak.webp', alt: 'Tractions négatives à la barre fixe',
     },
-    'inverted-row': {
-      id: 'inverted-row', name: 'Rowing inversé sous une table', muscles: 'Milieu du dos · biceps', sets: 4, reps: '6-12', rest: 90,
-      tip: 'Vérifie que la table ne bascule pas.', img: 'assets/inverted-row-start.webp', imgPeak: 'assets/inverted-row-peak.webp', alt: 'Rowing inversé sous une table, corps gainé',
+    'rowing-haltere': {
+      id: 'rowing-haltere', name: 'Rowing haltère un bras', muscles: 'Grand dorsal · rhomboïdes · trapèze moyen · biceps', sets: 4, reps: '10-15 par bras', rest: 60,
+      tip: 'Une main en appui sur une chaise, dos plat, tire le coude vers la hanche.', img: 'assets/rowing-haltere.webp', alt: 'Rowing haltère un bras, buste penché en appui sur un banc',
     },
     'bicep-curl': {
       id: 'bicep-curl', name: 'Curl haltère', muscles: 'Biceps', sets: 3, reps: '12-20 par bras', rest: 60,
-      tip: 'Coudes fixes, descente lente.', img: 'assets/bicep-curl-start.webp', imgPeak: 'assets/bicep-curl-peak.webp', alt: 'Curl biceps avec un haltère, vue de face',
+      tip: 'Coudes fixes, descente lente.', img: 'assets/curl.webp', alt: 'Curl biceps avec un haltère, vue de face',
     },
     'hollow-body-hold': {
       id: 'hollow-body-hold', name: 'Hollow hold', muscles: 'Abdos profonds', sets: 3, reps: '20-30 s', rest: 60,
@@ -107,31 +107,31 @@
     },
     'single-arm-dumbbell-overhead-tricep-extension': {
       id: 'single-arm-dumbbell-overhead-tricep-extension', name: 'Extension triceps au-dessus de la tête', muscles: 'Triceps (chef long)', sets: 3, reps: '12-20 par bras', rest: 60,
-      tip: 'Coude près de la tête.', img: 'assets/single-arm-dumbbell-overhead-tricep-extension-start.webp', imgPeak: 'assets/single-arm-dumbbell-overhead-tricep-extension-peak.webp', alt: 'Extension triceps unilatérale au-dessus de la tête avec un haltère',
+      tip: 'Coude près de la tête.', img: 'assets/triceps.webp', alt: 'Extension triceps unilatérale au-dessus de la tête avec un haltère',
     },
     'russian-twist': {
       id: 'russian-twist', name: 'Rotation russe', muscles: 'Obliques', sets: 3, reps: '12-16 par côté', rest: 60,
-      tip: 'Dos droit.', img: 'assets/russian-twist-start.webp', imgPeak: 'assets/russian-twist-peak.webp', alt: 'Rotation russe assis au sol, buste tourné de côté',
+      tip: 'Dos droit.', img: 'assets/rotation-russe.webp', alt: 'Rotation russe assis au sol, buste tourné de côté',
     },
     'side-plank': {
       id: 'side-plank', name: 'Gainage latéral', muscles: 'Obliques', sets: 3, reps: '30 s par côté', rest: 60,
       tip: 'Hanches hautes.', img: 'assets/side-plank-main.webp', alt: 'Gainage latéral sur l’avant-bras, hanches hautes',
     },
-    'assisted-pull-ups': {
-      id: 'assisted-pull-ups', name: 'Tractions assistées', muscles: 'Grand dorsal · biceps', sets: 4, reps: '5-8', rest: 90,
-      tip: 'Un pied sur une chaise (l’image montre une machine).', img: 'assets/assisted-pull-ups-start.webp', imgPeak: 'assets/assisted-pull-ups-peak.webp', alt: 'Tractions assistées à la barre',
+    'tractions-pronation': {
+      id: 'tractions-pronation', name: 'Tractions (pronation)', muscles: 'Grand dorsal · grand rond · biceps', sets: 4, reps: 'max', rest: 90,
+      tip: 'Sur l’escalier. Tire les coudes vers les hanches.', img: 'assets/tractions-pronation.webp', alt: 'Tractions en pronation à la barre fixe, de dos',
     },
     'dumbbell-reverse-fly': {
       id: 'dumbbell-reverse-fly', name: 'Oiseau haltère', muscles: 'Deltoïde postérieur · trapèzes', sets: 3, reps: '12-20 par bras', rest: 60,
-      tip: 'Un bras à la fois, buste penché.', img: 'assets/dumbbell-reverse-fly-start.webp', imgPeak: 'assets/dumbbell-reverse-fly-peak.webp', alt: 'Oiseau haltère un bras, buste penché',
+      tip: 'Un bras à la fois, buste penché.', img: 'assets/oiseau-haltere.webp', alt: 'Oiseau haltère un bras, buste penché',
     },
-    'y-au-sol': {
-      id: 'y-au-sol', name: 'Y au sol', muscles: 'Bas des trapèzes', sets: 3, reps: '12', rest: 45,
-      tip: 'Allongé sur le ventre, lève les bras tendus en Y.', alt: 'Y au sol allongé sur le ventre, bras levés en Y',
+    'superman': {
+      id: 'superman', name: 'Superman', muscles: 'Lombaires · grand fessier · trapèzes inférieurs', sets: 3, reps: '10-15', rest: 45,
+      tip: 'Allongé sur le ventre, bras et jambes tendus. Décolle les membres en serrant les fessiers, redescends lentement sans cambrer.', img: 'assets/superman.webp', alt: 'Superman allongé sur le ventre, bras et jambes relevés',
     },
     'hammer-curl': {
       id: 'hammer-curl', name: 'Curl marteau', muscles: 'Brachial · avant-bras', sets: 3, reps: '12-20 par bras', rest: 60,
-      tip: 'Pouce vers le haut.', img: 'assets/hammer-curl-start.webp', imgPeak: 'assets/hammer-curl-peak.webp', alt: 'Curl marteau avec un haltère, prise neutre',
+      tip: 'Pouce vers le haut.', img: 'assets/curl-marteau.webp', alt: 'Curl marteau avec un haltère, prise neutre',
     },
     'hanging-knee-raise': {
       id: 'hanging-knee-raise', name: 'Relevés de genoux suspendu', muscles: 'Abdos', sets: 3, reps: '6-12', rest: 60,
@@ -179,6 +179,22 @@
     "leg-extension": {"id":"leg-extension","name":"Leg extension","muscles":"Quadriceps","muscleGroups":["quadriceps"],"equipment":"machine","level":"debutant","sets":3,"reps":"12-15","rest":60,"tip":"Dossier bien calé, genoux alignés avec l’axe de la machine, coussin sur le bas des tibias. Tends les jambes sans décoller le bassin, marque une pause en haut, puis redescends lentement.","img":"assets/leg-extension-start.webp","imgPeak":"assets/leg-extension-peak.webp","alt":"Leg extension sur machine, jambes tendues"},
     "seated-leg-curl": {"id":"seated-leg-curl","name":"Leg curl assis","muscles":"Ischio-jambiers · mollets","muscleGroups":["ischio-jambiers","mollets"],"equipment":"machine","level":"debutant","sets":3,"reps":"10-15","rest":60,"tip":"Assis, dos calé, coussin sur l’arrière des chevilles. Ramène les talons sous le siège en contractant l’arrière des cuisses, sans décoller le dos, puis remonte lentement.","img":"assets/seated-leg-curl-start.webp","imgPeak":"assets/seated-leg-curl-peak.webp","alt":"Leg curl assis sur machine, talons ramenés sous le siège"},
     "seated-calf-raise": {"id":"seated-calf-raise","name":"Mollets assis à la machine","muscles":"Mollets (soléaire, gastrocnémiens)","muscleGroups":["mollets"],"equipment":"machine","level":"debutant","sets":4,"reps":"15-20","rest":60,"tip":"Assis, genoux sous les coussins, avant-pieds sur la plateforme. Monte les talons le plus haut possible, marque une pause en haut, puis descends lentement jusqu’à l’étirement complet.","img":"assets/seated-calf-raise-start.webp","imgPeak":"assets/seated-calf-raise-peak.webp","alt":"Mollets assis à la machine, talons relevés"},
+    "machine-high-row": {
+      id: 'machine-high-row', name: 'Rowing à la machine', muscles: 'Grand dorsal · rhomboïdes · trapèzes · deltoïde postérieur · biceps', sets: 4, reps: '8-10', rest: 120,
+      tip: 'Assis, poitrine contre le dossier et pieds calés. Tire les poignées vers l’arrière en amenant les coudes derrière toi, serre les omoplates, puis reviens lentement sans arrondir le dos.', img: 'assets/machine-high-row.webp', alt: 'Rowing à la machine, poignées tirées vers l’arrière, vue de dos',
+    },
+    "machine-seated-crunch": {
+      id: 'machine-seated-crunch', name: 'Crunch assis à la machine', muscles: 'Grands droits · obliques', sets: 3, reps: '12-15', rest: 60,
+      tip: 'Assis, dos contre le dossier, poitrine contre le coussin et pieds calés. Enroule le buste vers le bas en contractant les abdos, marque une pause, puis remonte lentement sans tirer avec les bras.', img: 'assets/machine-seated-crunch.webp', alt: 'Crunch assis à la machine, buste enroulé vers le bas',
+    },
+    "machine-reverse-hyperextension": {
+      id: 'machine-reverse-hyperextension', name: 'Hyperextension inversée à la machine', muscles: 'Grand fessier · ischio-jambiers · lombaires', sets: 4, reps: '10-12', rest: 90,
+      tip: 'Installé face contre la machine, jambes calées entre les coussins et hanches dans le vide. Monte les talons en tendant les hanches et le bas du dos, contracte les fessiers, puis redescends lentement sans élan.', img: 'assets/machine-reverse-hyperextension.webp', alt: 'Hyperextension inversée à la machine, jambes relevées',
+    },
+    "machine-seated-hip-abduction": {
+      id: 'machine-seated-hip-abduction', name: 'Abduction à la machine', muscles: 'Moyen fessier · petit fessier · grand fessier · piriforme', sets: 3, reps: '15-20', rest: 60,
+      tip: 'Assis dans la machine, jambes à l’intérieur des coussins, dos calé. Écarte les genoux contre les coussins jusqu’à ouvrir les hanches, marque une pause, puis reviens lentement sans laisser les poids retomber.', img: 'assets/machine-seated-hip-abduction.webp', alt: 'Abduction des hanches à la machine, genoux écartés',
+    },
   };
   const ex = (id, overrides = {}) => ({ ...EXERCISES[id], ...overrides });
 
@@ -189,12 +205,12 @@
       estimate: 40,
       exercises: [
         ex('push-up'),
-        ex('decline-push-up'),
+        ex('pompes-inclinees'),
         ex('bench-dips'),
         ex('diamond-push-ups'),
         ex('lateral-raise'),
         ex('lying-leg-raise'),
-        ex('reverse-crunches'),
+        ex('crunch'),
       ],
     },
     B: {
@@ -206,7 +222,7 @@
         ex('scapular-pull-ups'),
         ex('pull-up'),
         ex('negative-pull-ups'),
-        ex('inverted-row'),
+        ex('rowing-haltere'),
         ex('bicep-curl'),
         ex('hollow-body-hold'),
       ],
@@ -216,7 +232,7 @@
       subtitle: 'Jeudi · Haut des pecs, épaules, obliques',
       estimate: 40,
       exercises: [
-        ex('decline-push-up', { sets: 4, tip: 'Descente en 3 s.' }),
+        ex('pompes-inclinees', { sets: 4, tip: 'Descente en 3 s.' }),
         ex('pike-push-ups'),
         ex('archer-push-ups'),
         ex('single-arm-dumbbell-overhead-tricep-extension'),
@@ -230,10 +246,10 @@
       subtitle: 'Vendredi · Volume dos et bras',
       estimate: 35,
       exercises: [
-        ex('assisted-pull-ups'),
-        ex('inverted-row', { sets: 3, reps: 'max - 2', tip: 'Garde 2 reps en réserve.' }),
+        ex('tractions-pronation'),
+        ex('rowing-haltere', { sets: 3, reps: '10-15 par bras', rest: 60 }),
         ex('dumbbell-reverse-fly'),
-        ex('y-au-sol'),
+        ex('superman'),
         ex('hammer-curl'),
         ex('hanging-knee-raise'),
       ],
@@ -259,7 +275,7 @@
       estimate: 42,
       exercises: [
         ex('lat-pulldown'),
-        ex('barbell-row'),
+        ex('machine-high-row'),
         ex('seated-cable-row'),
         ex('face-pull'),
         ex('ez-bar-curl'),
@@ -278,7 +294,7 @@
         ex('romanian-deadlift'),
         ex('leg-curl'),
         ex('machine-calf-raise'),
-        ex('cable-crunch'),
+        ex('machine-seated-crunch'),
       ],
     },
     "push-b": {
@@ -314,15 +330,15 @@
       programId: 'ppl-salle',
       title: 'Legs B',
       subtitle: '2e rotation · chaîne postérieure et quadriceps',
-      estimate: 45,
+      estimate: 38,
       exercises: [
-        ex('deadlift'),
+        ex('machine-reverse-hyperextension'),
         ex('hack-squat'),
-        ex('hip-thrust', { reps: '10-12', rest: 90 }),
+        ex('machine-seated-hip-abduction'),
         ex('leg-extension'),
         ex('seated-leg-curl'),
         ex('seated-calf-raise'),
-        ex('cable-crunch', { reps: '15-20' }),
+        ex('machine-seated-crunch', { reps: '15-20' }),
       ],
     },
   };

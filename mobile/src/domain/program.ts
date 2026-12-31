@@ -1,4 +1,7 @@
+import { LEGACY_EXERCISES } from './legacyProgram';
 import type { Exercise, LegacySessionId, Program, ProgramSession } from './types';
+
+const LEGACY_BY_ID = new Map(LEGACY_EXERCISES.map((exercise) => [exercise.id, exercise]));
 
 const EXERCISES = {
   'push-up': {
@@ -12,24 +15,22 @@ const EXERCISES = {
     reps: '8-15',
     rest: 90,
     tip: 'Corps gainé, coudes à 45°.',
-    img: 'assets/push-up-start.webp',
-    imgPeak: 'assets/push-up-peak.webp',
+    img: 'assets/pompes.webp',
     alt: 'Pompes au poids du corps, vue de profil',
   },
-  'decline-push-up': {
-    id: 'decline-push-up',
-    name: 'Pompes déclinées',
-    muscles: 'Haut des pectoraux · deltoïde antérieur · triceps',
-    muscleGroups: ['pectoraux', 'epaules', 'triceps'],
+  'pompes-inclinees': {
+    id: 'pompes-inclinees',
+    name: 'Pompes inclinées',
+    muscles: 'Pectoraux (faisceau inférieur) · triceps · deltoïde antérieur',
+    muscleGroups: ['pectoraux', 'triceps', 'epaules'],
     equipment: 'chair',
-    level: 'intermediaire',
+    level: 'debutant',
     sets: 3,
-    reps: '8-12',
-    rest: 90,
-    tip: 'Pieds sur une chaise.',
-    img: 'assets/decline-push-up-start.webp',
-    imgPeak: 'assets/decline-push-up-peak.webp',
-    alt: 'Pompes déclinées pieds surélevés sur une chaise, vue de profil',
+    reps: '10-15',
+    rest: 60,
+    tip: 'Mains sur une chaise ou un rebord, corps gainé et aligné. Descends la poitrine vers le rebord, coudes à 45°, puis pousse pour remonter sans creuser les reins.',
+    img: 'assets/pompes-inclinees.webp',
+    alt: 'Pompes inclinées mains surélevées sur une chaise, vue de profil',
   },
   'bench-dips': {
     id: 'bench-dips',
@@ -42,8 +43,7 @@ const EXERCISES = {
     reps: '6-12',
     rest: 90,
     tip: 'Mains sur une chaise derrière toi, pieds sur l’autre ; épaules basses.',
-    img: 'assets/bench-dips-start.webp',
-    imgPeak: 'assets/bench-dips-peak.webp',
+    img: 'assets/dips.webp',
     alt: 'Dips entre deux chaises, mains derrière le dos',
   },
   'diamond-push-ups': {
@@ -57,8 +57,7 @@ const EXERCISES = {
     reps: '6-12',
     rest: 90,
     tip: 'Mains rapprochées sous la poitrine.',
-    img: 'assets/diamond-push-ups-start.webp',
-    imgPeak: 'assets/diamond-push-ups-peak.webp',
+    img: 'assets/pompes-diamant.webp',
     alt: 'Pompes diamant, mains rapprochées sous la poitrine',
   },
   'lateral-raise': {
@@ -72,8 +71,7 @@ const EXERCISES = {
     reps: '12-20 par bras',
     rest: 60,
     tip: 'Un bras à la fois, monte jusqu’à l’horizontale.',
-    img: 'assets/lateral-raise-start.webp',
-    imgPeak: 'assets/lateral-raise-peak.webp',
+    img: 'assets/elevations-laterales.webp',
     alt: 'Élévations latérales avec un haltère, bras levé à l’horizontale',
   },
   'lying-leg-raise': {
@@ -87,24 +85,8 @@ const EXERCISES = {
     reps: '10-15',
     rest: 60,
     tip: 'Bas du dos plaqué au sol.',
-    img: 'assets/lying-leg-raise-start.webp',
-    imgPeak: 'assets/lying-leg-raise-peak.webp',
+    img: 'assets/releves-jambes.webp',
     alt: 'Relevés de jambes allongé au sol',
-  },
-  'reverse-crunches': {
-    id: 'reverse-crunches',
-    name: 'Crunch inversé',
-    muscles: 'Abdos (accent bas)',
-    muscleGroups: ['abdos'],
-    equipment: 'bodyweight',
-    level: 'debutant',
-    sets: 3,
-    reps: '10-15',
-    rest: 60,
-    tip: 'Décolle le bassin sans élan.',
-    img: 'assets/reverse-crunches-start.webp',
-    imgPeak: 'assets/reverse-crunches-peak.webp',
-    alt: 'Crunch inversé, bassin décollé du sol',
   },
   'dead-hang': {
     id: 'dead-hang',
@@ -146,8 +128,7 @@ const EXERCISES = {
     reps: '1',
     rest: 150,
     tip: 'Répétitions propres, repos 2 à 3 min.',
-    img: 'assets/pull-up-start.webp',
-    imgPeak: 'assets/pull-up-peak.webp',
+    img: 'assets/tractions-pronation.webp',
     alt: 'Tractions à la barre fixe, vue de dos',
   },
   'negative-pull-ups': {
@@ -165,21 +146,6 @@ const EXERCISES = {
     imgPeak: 'assets/negative-pull-ups-peak.webp',
     alt: 'Tractions négatives à la barre fixe',
   },
-  'inverted-row': {
-    id: 'inverted-row',
-    name: 'Rowing inversé sous une table',
-    muscles: 'Milieu du dos · biceps',
-    muscleGroups: ['dos', 'biceps', 'epaules'],
-    equipment: 'table',
-    level: 'intermediaire',
-    sets: 4,
-    reps: '6-12',
-    rest: 90,
-    tip: 'Vérifie que la table ne bascule pas.',
-    img: 'assets/inverted-row-start.webp',
-    imgPeak: 'assets/inverted-row-peak.webp',
-    alt: 'Rowing inversé sous une table, corps gainé',
-  },
   'bicep-curl': {
     id: 'bicep-curl',
     name: 'Curl haltère',
@@ -191,8 +157,7 @@ const EXERCISES = {
     reps: '12-20 par bras',
     rest: 60,
     tip: 'Coudes fixes, descente lente.',
-    img: 'assets/bicep-curl-start.webp',
-    imgPeak: 'assets/bicep-curl-peak.webp',
+    img: 'assets/curl.webp',
     alt: 'Curl biceps avec un haltère, vue de face',
   },
   'hollow-body-hold': {
@@ -250,8 +215,7 @@ const EXERCISES = {
     reps: '12-20 par bras',
     rest: 60,
     tip: 'Coude près de la tête.',
-    img: 'assets/single-arm-dumbbell-overhead-tricep-extension-start.webp',
-    imgPeak: 'assets/single-arm-dumbbell-overhead-tricep-extension-peak.webp',
+    img: 'assets/triceps.webp',
     alt: 'Extension triceps unilatérale au-dessus de la tête avec un haltère',
   },
   'russian-twist': {
@@ -265,8 +229,7 @@ const EXERCISES = {
     reps: '12-16 par côté',
     rest: 60,
     tip: 'Dos droit.',
-    img: 'assets/russian-twist-start.webp',
-    imgPeak: 'assets/russian-twist-peak.webp',
+    img: 'assets/rotation-russe.webp',
     alt: 'Rotation russe assis au sol, buste tourné de côté',
   },
   'side-plank': {
@@ -283,21 +246,6 @@ const EXERCISES = {
     img: 'assets/side-plank-main.webp',
     alt: 'Gainage latéral sur l’avant-bras, hanches hautes',
   },
-  'assisted-pull-ups': {
-    id: 'assisted-pull-ups',
-    name: 'Tractions assistées',
-    muscles: 'Grand dorsal · biceps',
-    muscleGroups: ['dos', 'biceps'],
-    equipment: 'pull-up-bar',
-    level: 'debutant',
-    sets: 4,
-    reps: '5-8',
-    rest: 90,
-    tip: 'Un pied sur une chaise (l’image montre une machine).',
-    img: 'assets/assisted-pull-ups-start.webp',
-    imgPeak: 'assets/assisted-pull-ups-peak.webp',
-    alt: 'Tractions assistées à la barre',
-  },
   'dumbbell-reverse-fly': {
     id: 'dumbbell-reverse-fly',
     name: 'Oiseau haltère',
@@ -309,22 +257,8 @@ const EXERCISES = {
     reps: '12-20 par bras',
     rest: 60,
     tip: 'Un bras à la fois, buste penché.',
-    img: 'assets/dumbbell-reverse-fly-start.webp',
-    imgPeak: 'assets/dumbbell-reverse-fly-peak.webp',
+    img: 'assets/oiseau-haltere.webp',
     alt: 'Oiseau haltère un bras, buste penché',
-  },
-  'y-au-sol': {
-    id: 'y-au-sol',
-    name: 'Y au sol',
-    muscles: 'Bas des trapèzes',
-    muscleGroups: ['dos', 'epaules'],
-    equipment: 'bodyweight',
-    level: 'debutant',
-    sets: 3,
-    reps: '12',
-    rest: 45,
-    tip: 'Allongé sur le ventre, lève les bras tendus en Y.',
-    alt: 'Y au sol allongé sur le ventre, bras levés en Y',
   },
   'hammer-curl': {
     id: 'hammer-curl',
@@ -337,8 +271,7 @@ const EXERCISES = {
     reps: '12-20 par bras',
     rest: 60,
     tip: 'Pouce vers le haut.',
-    img: 'assets/hammer-curl-start.webp',
-    imgPeak: 'assets/hammer-curl-peak.webp',
+    img: 'assets/curl-marteau.webp',
     alt: 'Curl marteau avec un haltère, prise neutre',
   },
   'hanging-knee-raise': {
@@ -358,7 +291,8 @@ const EXERCISES = {
   },
 } satisfies Record<string, Exercise>;
 
-type ProgramExerciseId = keyof typeof EXERCISES;
+type ProgramExerciseId =
+  keyof typeof EXERCISES | 'crunch' | 'rowing-haltere' | 'superman' | 'tractions-pronation';
 
 type ExerciseOverride = Partial<
   Pick<
@@ -368,17 +302,19 @@ type ExerciseOverride = Partial<
 >;
 
 function exercise(id: ProgramExerciseId, override?: ExerciseOverride): Exercise {
-  return { ...EXERCISES[id], ...override };
+  const base = id in EXERCISES ? EXERCISES[id as keyof typeof EXERCISES] : LEGACY_BY_ID.get(id);
+  if (!base) throw new Error(`Exercice inconnu : ${id}`);
+  return { ...base, ...override };
 }
 
 const PUSH_A_EXERCISES: Exercise[] = [
   exercise('push-up'),
-  exercise('decline-push-up'),
+  exercise('pompes-inclinees'),
   exercise('bench-dips'),
   exercise('diamond-push-ups'),
   exercise('lateral-raise'),
   exercise('lying-leg-raise'),
-  exercise('reverse-crunches'),
+  exercise('crunch'),
 ];
 
 const PULL_A_EXERCISES: Exercise[] = [
@@ -386,13 +322,13 @@ const PULL_A_EXERCISES: Exercise[] = [
   exercise('scapular-pull-ups'),
   exercise('pull-up'),
   exercise('negative-pull-ups'),
-  exercise('inverted-row'),
+  exercise('rowing-haltere'),
   exercise('bicep-curl'),
   exercise('hollow-body-hold'),
 ];
 
 const PUSH_B_EXERCISES: Exercise[] = [
-  exercise('decline-push-up', { sets: 4, tip: 'Descente en 3 s.' }),
+  exercise('pompes-inclinees', { sets: 4, tip: 'Descente en 3 s.' }),
   exercise('pike-push-ups'),
   exercise('archer-push-ups'),
   exercise('single-arm-dumbbell-overhead-tricep-extension'),
@@ -402,10 +338,10 @@ const PUSH_B_EXERCISES: Exercise[] = [
 ];
 
 const PULL_B_EXERCISES: Exercise[] = [
-  exercise('assisted-pull-ups'),
-  exercise('inverted-row', { sets: 3, reps: 'max - 2', tip: 'Garde 2 reps en réserve.' }),
+  exercise('tractions-pronation'),
+  exercise('rowing-haltere', { sets: 3, reps: '10-15 par bras', rest: 60 }),
   exercise('dumbbell-reverse-fly'),
-  exercise('y-au-sol'),
+  exercise('superman'),
   exercise('hammer-curl'),
   exercise('hanging-knee-raise'),
 ];
@@ -451,7 +387,15 @@ export const PROGRAM: Program<Exercise> = {
   D: SESSION_D,
 };
 
-export const ALL_EXERCISES: readonly Exercise[] = Object.values(EXERCISES);
+export const ALL_EXERCISES: readonly Exercise[] = (() => {
+  const unique = new Map<string, Exercise>();
+  for (const session of Object.values(PROGRAM)) {
+    for (const exerciseItem of session.exercises) {
+      if (!unique.has(exerciseItem.id)) unique.set(exerciseItem.id, exerciseItem);
+    }
+  }
+  return [...unique.values()];
+})();
 
 export function nextPresetSessionId(session: string): LegacySessionId {
   const index = (SESSION_IDS as readonly string[]).indexOf(session);

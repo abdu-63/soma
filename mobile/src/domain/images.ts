@@ -1,42 +1,22 @@
 import archerPushUpsPeak from '../../assets/exercises/archer-push-ups-peak.webp';
 import archerPushUpsStart from '../../assets/exercises/archer-push-ups-start.webp';
-import assistedPullUpsPeak from '../../assets/exercises/assisted-pull-ups-peak.webp';
-import assistedPullUpsStart from '../../assets/exercises/assisted-pull-ups-start.webp';
-import benchDipsPeak from '../../assets/exercises/bench-dips-peak.webp';
-import benchDipsStart from '../../assets/exercises/bench-dips-start.webp';
-import bicepCurlPeak from '../../assets/exercises/bicep-curl-peak.webp';
-import bicepCurlStart from '../../assets/exercises/bicep-curl-start.webp';
 import burpees from '../../assets/exercises/burpees.webp';
 import crunchLateral from '../../assets/exercises/crunch-lateral.webp';
 import crunch from '../../assets/exercises/crunch.webp';
 import curlMarteau from '../../assets/exercises/curl-marteau.webp';
 import curl from '../../assets/exercises/curl.webp';
 import deadHangMain from '../../assets/exercises/dead-hang-main.webp';
-import declinePushUpPeak from '../../assets/exercises/decline-push-up-peak.webp';
-import declinePushUpStart from '../../assets/exercises/decline-push-up-start.webp';
 import developpeEpaulesHalteres from '../../assets/exercises/developpe-epaules-halteres.webp';
-import diamondPushUpsPeak from '../../assets/exercises/diamond-push-ups-peak.webp';
-import diamondPushUpsStart from '../../assets/exercises/diamond-push-ups-start.webp';
 import dips from '../../assets/exercises/dips.webp';
 import dipsBanc from '../../assets/exercises/dips-banc.webp';
-import dumbbellReverseFlyPeak from '../../assets/exercises/dumbbell-reverse-fly-peak.webp';
-import dumbbellReverseFlyStart from '../../assets/exercises/dumbbell-reverse-fly-start.webp';
 import elevationsLaterales from '../../assets/exercises/elevations-laterales.webp';
 import elevationsMollets from '../../assets/exercises/elevations-mollets.webp';
 import fentes from '../../assets/exercises/fentes.webp';
 import gainage from '../../assets/exercises/gainage.webp';
-import hammerCurlPeak from '../../assets/exercises/hammer-curl-peak.webp';
-import hammerCurlStart from '../../assets/exercises/hammer-curl-start.webp';
 import hangingKneeRaisePeak from '../../assets/exercises/hanging-knee-raise-peak.webp';
 import hangingKneeRaiseStart from '../../assets/exercises/hanging-knee-raise-start.webp';
 import hipThrust from '../../assets/exercises/hip-thrust.webp';
 import hollowBodyHoldMain from '../../assets/exercises/hollow-body-hold-main.webp';
-import invertedRowPeak from '../../assets/exercises/inverted-row-peak.webp';
-import invertedRowStart from '../../assets/exercises/inverted-row-start.webp';
-import lateralRaisePeak from '../../assets/exercises/lateral-raise-peak.webp';
-import lateralRaiseStart from '../../assets/exercises/lateral-raise-start.webp';
-import lyingLegRaisePeak from '../../assets/exercises/lying-leg-raise-peak.webp';
-import lyingLegRaiseStart from '../../assets/exercises/lying-leg-raise-start.webp';
 import mountainClimbers from '../../assets/exercises/mountain-climbers.webp';
 import negativePullUpsPeak from '../../assets/exercises/negative-pull-ups-peak.webp';
 import negativePullUpsStart from '../../assets/exercises/negative-pull-ups-start.webp';
@@ -49,23 +29,13 @@ import pompesDiamant from '../../assets/exercises/pompes-diamant.webp';
 import pompes from '../../assets/exercises/pompes.webp';
 import pompesInclinees from '../../assets/exercises/pompes-inclinees.webp';
 import pontFessier from '../../assets/exercises/pont-fessier.webp';
-import pullUpPeak from '../../assets/exercises/pull-up-peak.webp';
-import pullUpStart from '../../assets/exercises/pull-up-start.webp';
-import pushUpPeak from '../../assets/exercises/push-up-peak.webp';
-import pushUpStart from '../../assets/exercises/push-up-start.webp';
 import relevesJambes from '../../assets/exercises/releves-jambes.webp';
-import reverseCrunchesPeak from '../../assets/exercises/reverse-crunches-peak.webp';
-import reverseCrunchesStart from '../../assets/exercises/reverse-crunches-start.webp';
 import rotationRusse from '../../assets/exercises/rotation-russe.webp';
 import rowingElastique from '../../assets/exercises/rowing-elastique.webp';
 import rowingHaltere from '../../assets/exercises/rowing-haltere.webp';
-import russianTwistPeak from '../../assets/exercises/russian-twist-peak.webp';
-import russianTwistStart from '../../assets/exercises/russian-twist-start.webp';
 import scapularPullUpsPeak from '../../assets/exercises/scapular-pull-ups-peak.webp';
 import scapularPullUpsStart from '../../assets/exercises/scapular-pull-ups-start.webp';
 import sidePlankMain from '../../assets/exercises/side-plank-main.webp';
-import singleArmTricepPeak from '../../assets/exercises/single-arm-dumbbell-overhead-tricep-extension-peak.webp';
-import singleArmTricepStart from '../../assets/exercises/single-arm-dumbbell-overhead-tricep-extension-start.webp';
 import souleveTerreRoumain from '../../assets/exercises/souleve-terre-roumain.webp';
 import squat from '../../assets/exercises/squat.webp';
 import squatGobelet from '../../assets/exercises/squat-gobelet.webp';
@@ -118,6 +88,10 @@ import legExtensionStart from '../../assets/exercises/leg-extension-start.webp';
 import legPressPeak from '../../assets/exercises/leg-press-peak.webp';
 import legPressStart from '../../assets/exercises/leg-press-start.webp';
 import machineCalfRaisePeak from '../../assets/exercises/machine-calf-raise-peak.webp';
+import machineHighRow from '../../assets/exercises/machine-high-row.webp';
+import machineReverseHyperextension from '../../assets/exercises/machine-reverse-hyperextension.webp';
+import machineSeatedCrunch from '../../assets/exercises/machine-seated-crunch.webp';
+import machineSeatedHipAbduction from '../../assets/exercises/machine-seated-hip-abduction.webp';
 import machineCalfRaiseStart from '../../assets/exercises/machine-calf-raise-start.webp';
 import machineReverseFlyPeak from '../../assets/exercises/machine-reverse-fly-peak.webp';
 import machineReverseFlyStart from '../../assets/exercises/machine-reverse-fly-start.webp';
@@ -143,43 +117,23 @@ import { CATALOG } from './catalog';
 export const EXERCISE_IMAGE_FILES: Readonly<Record<string, number>> = {
   'archer-push-ups-peak.webp': archerPushUpsPeak,
   'archer-push-ups-start.webp': archerPushUpsStart,
-  'assisted-pull-ups-peak.webp': assistedPullUpsPeak,
-  'assisted-pull-ups-start.webp': assistedPullUpsStart,
-  'bench-dips-peak.webp': benchDipsPeak,
-  'bench-dips-start.webp': benchDipsStart,
-  'bicep-curl-peak.webp': bicepCurlPeak,
-  'bicep-curl-start.webp': bicepCurlStart,
   'burpees.webp': burpees,
   'crunch-lateral.webp': crunchLateral,
   'crunch.webp': crunch,
   'curl-marteau.webp': curlMarteau,
   'curl.webp': curl,
   'dead-hang-main.webp': deadHangMain,
-  'decline-push-up-peak.webp': declinePushUpPeak,
-  'decline-push-up-start.webp': declinePushUpStart,
   'developpe-epaules-halteres.webp': developpeEpaulesHalteres,
-  'diamond-push-ups-peak.webp': diamondPushUpsPeak,
-  'diamond-push-ups-start.webp': diamondPushUpsStart,
   'dips.webp': dips,
   'dips-banc.webp': dipsBanc,
-  'dumbbell-reverse-fly-peak.webp': dumbbellReverseFlyPeak,
-  'dumbbell-reverse-fly-start.webp': dumbbellReverseFlyStart,
   'elevations-laterales.webp': elevationsLaterales,
   'elevations-mollets.webp': elevationsMollets,
   'fentes.webp': fentes,
   'gainage.webp': gainage,
-  'hammer-curl-peak.webp': hammerCurlPeak,
-  'hammer-curl-start.webp': hammerCurlStart,
   'hanging-knee-raise-peak.webp': hangingKneeRaisePeak,
   'hanging-knee-raise-start.webp': hangingKneeRaiseStart,
   'hip-thrust.webp': hipThrust,
   'hollow-body-hold-main.webp': hollowBodyHoldMain,
-  'inverted-row-peak.webp': invertedRowPeak,
-  'inverted-row-start.webp': invertedRowStart,
-  'lateral-raise-peak.webp': lateralRaisePeak,
-  'lateral-raise-start.webp': lateralRaiseStart,
-  'lying-leg-raise-peak.webp': lyingLegRaisePeak,
-  'lying-leg-raise-start.webp': lyingLegRaiseStart,
   'mountain-climbers.webp': mountainClimbers,
   'negative-pull-ups-peak.webp': negativePullUpsPeak,
   'negative-pull-ups-start.webp': negativePullUpsStart,
@@ -192,23 +146,13 @@ export const EXERCISE_IMAGE_FILES: Readonly<Record<string, number>> = {
   'pompes.webp': pompes,
   'pompes-inclinees.webp': pompesInclinees,
   'pont-fessier.webp': pontFessier,
-  'pull-up-peak.webp': pullUpPeak,
-  'pull-up-start.webp': pullUpStart,
-  'push-up-peak.webp': pushUpPeak,
-  'push-up-start.webp': pushUpStart,
   'releves-jambes.webp': relevesJambes,
-  'reverse-crunches-peak.webp': reverseCrunchesPeak,
-  'reverse-crunches-start.webp': reverseCrunchesStart,
   'rotation-russe.webp': rotationRusse,
   'rowing-elastique.webp': rowingElastique,
   'rowing-haltere.webp': rowingHaltere,
-  'russian-twist-peak.webp': russianTwistPeak,
-  'russian-twist-start.webp': russianTwistStart,
   'scapular-pull-ups-peak.webp': scapularPullUpsPeak,
   'scapular-pull-ups-start.webp': scapularPullUpsStart,
   'side-plank-main.webp': sidePlankMain,
-  'single-arm-dumbbell-overhead-tricep-extension-peak.webp': singleArmTricepPeak,
-  'single-arm-dumbbell-overhead-tricep-extension-start.webp': singleArmTricepStart,
   'souleve-terre-roumain.webp': souleveTerreRoumain,
   'squat.webp': squat,
   'squat-gobelet.webp': squatGobelet,
@@ -261,6 +205,10 @@ export const EXERCISE_IMAGE_FILES: Readonly<Record<string, number>> = {
   'leg-press-peak.webp': legPressPeak,
   'leg-press-start.webp': legPressStart,
   'machine-calf-raise-peak.webp': machineCalfRaisePeak,
+  'machine-high-row.webp': machineHighRow,
+  'machine-reverse-hyperextension.webp': machineReverseHyperextension,
+  'machine-seated-crunch.webp': machineSeatedCrunch,
+  'machine-seated-hip-abduction.webp': machineSeatedHipAbduction,
   'machine-calf-raise-start.webp': machineCalfRaiseStart,
   'machine-reverse-fly-peak.webp': machineReverseFlyPeak,
   'machine-reverse-fly-start.webp': machineReverseFlyStart,

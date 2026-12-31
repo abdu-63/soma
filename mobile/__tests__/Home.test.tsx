@@ -95,12 +95,12 @@ describe('SeancesScreen', () => {
 
     const expectedIds = [
       'push-up',
-      'decline-push-up',
+      'pompes-inclinees',
       'bench-dips',
       'diamond-push-ups',
       'lateral-raise',
       'lying-leg-raise',
-      'reverse-crunches',
+      'crunch',
     ];
     expectedIds.forEach((id) => {
       expect(screen.getByTestId(`exercise-card-${id}`)).toBeOnTheScreen();
@@ -130,7 +130,7 @@ describe('SeancesScreen', () => {
 
     await fireEvent.press(screen.getByTestId('seg-D'));
     expect(screen.getByTestId('hero-title')).toHaveTextContent('Pull B');
-    expect(screen.getByTestId('exercise-card-y-au-sol')).toBeOnTheScreen();
+    expect(screen.getByTestId('exercise-card-superman')).toBeOnTheScreen();
   });
 
   it('ouvre la fiche exercice en feuille modale puis la ferme', async () => {

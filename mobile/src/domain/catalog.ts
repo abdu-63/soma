@@ -1,5 +1,6 @@
 import { GYM_EXERCISES } from './gymExercises';
 import { LEGACY_EXERCISES } from './legacyProgram';
+import { MACHINE_EXERCISES } from './machineExercises';
 import { ALL_EXERCISES } from './program';
 import { EQUIPMENT_TYPES, EXERCISE_LEVELS, MUSCLE_GROUPS } from './types';
 import type { Equipment, Exercise, Level, MuscleGroup } from './types';
@@ -40,20 +41,6 @@ export const LEVEL_LABELS: Readonly<Record<Level, string>> = {
 };
 
 export const CATALOG_ADDITIONS: readonly Exercise[] = [
-  {
-    id: 'pompes-inclinees',
-    name: 'Pompes inclinées',
-    muscles: 'Pectoraux (faisceau inférieur) · triceps · deltoïde antérieur',
-    muscleGroups: ['pectoraux', 'triceps', 'epaules'],
-    equipment: 'chair',
-    level: 'debutant',
-    sets: 3,
-    reps: '10-15',
-    rest: 60,
-    tip: 'Mains sur une chaise ou un rebord, corps gainé et aligné. Descends la poitrine vers le rebord, coudes à 45°, puis pousse pour remonter sans creuser les reins.',
-    img: 'assets/exercises/pompes-inclinees.webp',
-    alt: 'Pompes inclinées mains surélevées sur une chaise, vue de profil',
-  },
   {
     id: 'dips-banc',
     name: 'Dips sur banc',
@@ -210,12 +197,19 @@ export const CATALOG_ADDITIONS: readonly Exercise[] = [
   },
 ];
 
-export const CATALOG: readonly Exercise[] = [
-  ...ALL_EXERCISES,
-  ...LEGACY_EXERCISES,
-  ...CATALOG_ADDITIONS,
-  ...GYM_EXERCISES,
-];
+export const CATALOG: readonly Exercise[] = (() => {
+  const unique = new Map<string, Exercise>();
+  for (const exercise of [
+    ...ALL_EXERCISES,
+    ...LEGACY_EXERCISES,
+    ...CATALOG_ADDITIONS,
+    ...GYM_EXERCISES,
+    ...MACHINE_EXERCISES,
+  ]) {
+    if (!unique.has(exercise.id)) unique.set(exercise.id, exercise);
+  }
+  return [...unique.values()];
+})();
 
 export interface ExerciseFilter {
   query?: string;

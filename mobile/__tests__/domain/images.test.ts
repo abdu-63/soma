@@ -48,7 +48,7 @@ function catalogReferencedFiles(): string[] {
 }
 
 describe('illustrations des exercices', () => {
-  it('mappe les 56 exercices du catalogue illustrés, sans orphelin', () => {
+  it('mappe tous les exercices illustrés du catalogue, sans orphelin', () => {
     const ids = CATALOG.filter((exercise) => exercise.img)
       .map((exercise) => exercise.id)
       .sort();
@@ -89,9 +89,11 @@ describe('illustrations des exercices', () => {
         expect(images?.peak).toBeUndefined();
       }
     });
-    expect(getExerciseImages('push-up')).toMatchObject({
-      start: EXERCISE_IMAGE_FILES['push-up-start.webp'],
-      peak: EXERCISE_IMAGE_FILES['push-up-peak.webp'],
+    expect(getExerciseImages('push-up')).toEqual({
+      start: EXERCISE_IMAGE_FILES['pompes.webp'],
+    });
+    expect(getExerciseImages('pompes-inclinees')).toEqual({
+      start: EXERCISE_IMAGE_FILES['pompes-inclinees.webp'],
     });
     expect(getExerciseImages('dead-hang')).toEqual({
       start: EXERCISE_IMAGE_FILES['dead-hang-main.webp'],

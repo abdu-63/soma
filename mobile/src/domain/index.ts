@@ -1,6 +1,7 @@
 export * from './types';
 export * from './program';
 export * from './gymExercises';
+export * from './machineExercises';
 export * from './pplProgram';
 export * from './presets';
 export * from './catalog';

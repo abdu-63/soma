@@ -8,36 +8,32 @@ import { totalSetsOf } from '../../src/domain/helpers';
 import type { SessionId } from '../../src/domain/types';
 
 const README_ROWS: readonly { name: string; file: string; session: SessionId }[] = [
-  { name: 'Pompes', file: 'push-up-start.webp', session: 'A' },
-  { name: 'Pompes déclinées', file: 'decline-push-up-start.webp', session: 'A' },
-  { name: 'Dips entre chaises', file: 'bench-dips-start.webp', session: 'A' },
-  { name: 'Pompes diamant', file: 'diamond-push-ups-start.webp', session: 'A' },
-  { name: 'Élévations latérales', file: 'lateral-raise-start.webp', session: 'A' },
-  { name: 'Relevés de jambes', file: 'lying-leg-raise-start.webp', session: 'A' },
-  { name: 'Crunch inversé', file: 'reverse-crunches-start.webp', session: 'A' },
+  { name: 'Pompes', file: 'pompes.webp', session: 'A' },
+  { name: 'Pompes inclinées', file: 'pompes-inclinees.webp', session: 'A' },
+  { name: 'Dips entre chaises', file: 'dips.webp', session: 'A' },
+  { name: 'Pompes diamant', file: 'pompes-diamant.webp', session: 'A' },
+  { name: 'Élévations latérales', file: 'elevations-laterales.webp', session: 'A' },
+  { name: 'Relevés de jambes', file: 'releves-jambes.webp', session: 'A' },
+  { name: 'Crunch au sol', file: 'crunch.webp', session: 'A' },
   { name: 'Suspension à la barre', file: 'dead-hang-main.webp', session: 'B' },
   { name: 'Tractions scapulaires', file: 'scapular-pull-ups-start.webp', session: 'B' },
-  { name: 'Tractions', file: 'pull-up-start.webp', session: 'B' },
+  { name: 'Tractions', file: 'tractions-pronation.webp', session: 'B' },
   { name: 'Tractions négatives', file: 'negative-pull-ups-start.webp', session: 'B' },
-  { name: 'Rowing inversé sous une table', file: 'inverted-row-start.webp', session: 'B' },
-  { name: 'Curl haltère', file: 'bicep-curl-start.webp', session: 'B' },
+  { name: 'Rowing haltère un bras', file: 'rowing-haltere.webp', session: 'B' },
+  { name: 'Curl haltère', file: 'curl.webp', session: 'B' },
   { name: 'Hollow hold', file: 'hollow-body-hold-main.webp', session: 'B' },
-  { name: 'Pompes déclinées', file: 'decline-push-up-start.webp', session: 'C' },
+  { name: 'Pompes inclinées', file: 'pompes-inclinees.webp', session: 'C' },
   { name: 'Pike push-ups', file: 'pike-push-ups-start.webp', session: 'C' },
   { name: 'Pompes archer', file: 'archer-push-ups-start.webp', session: 'C' },
-  {
-    name: 'Extension triceps au-dessus de la tête',
-    file: 'single-arm-dumbbell-overhead-tricep-extension-start.webp',
-    session: 'C',
-  },
-  { name: 'Élévations latérales', file: 'lateral-raise-start.webp', session: 'C' },
-  { name: 'Rotation russe', file: 'russian-twist-start.webp', session: 'C' },
+  { name: 'Extension triceps au-dessus de la tête', file: 'triceps.webp', session: 'C' },
+  { name: 'Élévations latérales', file: 'elevations-laterales.webp', session: 'C' },
+  { name: 'Rotation russe', file: 'rotation-russe.webp', session: 'C' },
   { name: 'Gainage latéral', file: 'side-plank-main.webp', session: 'C' },
-  { name: 'Tractions assistées', file: 'assisted-pull-ups-start.webp', session: 'D' },
-  { name: 'Rowing inversé sous une table', file: 'inverted-row-start.webp', session: 'D' },
-  { name: 'Oiseau haltère', file: 'dumbbell-reverse-fly-start.webp', session: 'D' },
-  { name: 'Y au sol', file: '', session: 'D' },
-  { name: 'Curl marteau', file: 'hammer-curl-start.webp', session: 'D' },
+  { name: 'Tractions (pronation)', file: 'tractions-pronation.webp', session: 'D' },
+  { name: 'Rowing haltère un bras', file: 'rowing-haltere.webp', session: 'D' },
+  { name: 'Oiseau haltère', file: 'oiseau-haltere.webp', session: 'D' },
+  { name: 'Superman', file: 'superman.webp', session: 'D' },
+  { name: 'Curl marteau', file: 'curl-marteau.webp', session: 'D' },
   { name: 'Relevés de genoux suspendu', file: 'hanging-knee-raise-start.webp', session: 'D' },
 ];
 
@@ -93,12 +89,13 @@ describe('PROGRAM', () => {
       expect(exercise.sets).toBeGreaterThan(0);
       expect(exercise.rest).toBeGreaterThan(0);
     });
-    const yAuSol = ALL_EXERCISES.find((exercise) => exercise.id === 'y-au-sol');
-    expect(yAuSol?.img).toBeUndefined();
-    expect(yAuSol?.imgPeak).toBeUndefined();
+    ALL_EXERCISES.forEach((exercise) => {
+      expect(exercise.img).toBeDefined();
+    });
   });
 
   it('ne livre que les illustrations référencées par le catalogue, sans squat-bulgare.webp orphelin', () => {
+    expect(ALL_EXERCISES.length).toBe(24);
     const files = fs
       .readdirSync(path.resolve(__dirname, '../../assets/exercises'))
       .filter((file) => !file.startsWith('.'))

@@ -29,7 +29,12 @@ import {
   validateProgramName,
   validateSessionName,
 } from '../../src/domain';
-import { GYM_EXERCISES, PPL_PROGRAM_ID, PPL_PROGRAM_NAME } from '../../src/domain';
+import {
+  GYM_EXERCISES,
+  MACHINE_EXERCISES,
+  PPL_PROGRAM_ID,
+  PPL_PROGRAM_NAME,
+} from '../../src/domain';
 import type { CustomProgram } from '../../src/domain';
 
 const NOW = Date.UTC(2026, 11, 25, 18, 0, 0);
@@ -149,8 +154,9 @@ describe('programme prédéfini Push / Pull maison', () => {
     const exerciseIds = new Set(
       ppl.sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exerciseId))
     );
-    const catalogExerciseIds = new Set(GYM_EXERCISES.map((exercise) => exercise.id));
-    // Tous les exercices de salle du PPL viennent du catalogue, et tout le catalogue de salle est utilisé.
+    const catalogExerciseIds = new Set(
+      [...GYM_EXERCISES, ...MACHINE_EXERCISES].map((exercise) => exercise.id)
+    );
     const reusedIds = [
       'lateral-raise',
       'developpe-epaules-halteres',
@@ -161,7 +167,7 @@ describe('programme prédéfini Push / Pull maison', () => {
     exerciseIds.forEach((exerciseId) => {
       expect(catalogExerciseIds.has(exerciseId) || reusedIds.includes(exerciseId)).toBe(true);
     });
-    catalogExerciseIds.forEach((exerciseId) => expect(exerciseIds.has(exerciseId)).toBe(true));
+    MACHINE_EXERCISES.forEach((exercise) => expect(exerciseIds.has(exercise.id)).toBe(true));
   });
 });
 

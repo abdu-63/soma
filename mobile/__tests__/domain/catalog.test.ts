@@ -11,6 +11,7 @@ import {
   FILTER_MUSCLE_GROUPS,
   GYM_EXERCISES,
   LEVEL_LABELS,
+  MACHINE_EXERCISES,
   MUSCLE_GROUPS,
   MUSCLE_GROUP_LABELS,
   PROGRAM,
@@ -34,12 +35,12 @@ import type { Exercise } from '../../src/domain/types';
 
 const PROGRAM_A_IDS = [
   'push-up',
-  'decline-push-up',
+  'pompes-inclinees',
   'bench-dips',
   'diamond-push-ups',
   'lateral-raise',
   'lying-leg-raise',
-  'reverse-crunches',
+  'crunch',
 ];
 
 const PROGRAM_B_IDS = [
@@ -47,13 +48,13 @@ const PROGRAM_B_IDS = [
   'scapular-pull-ups',
   'pull-up',
   'negative-pull-ups',
-  'inverted-row',
+  'rowing-haltere',
   'bicep-curl',
   'hollow-body-hold',
 ];
 
 const PROGRAM_C_IDS = [
-  'decline-push-up',
+  'pompes-inclinees',
   'pike-push-ups',
   'archer-push-ups',
   'single-arm-dumbbell-overhead-tricep-extension',
@@ -63,10 +64,10 @@ const PROGRAM_C_IDS = [
 ];
 
 const PROGRAM_D_IDS = [
-  'assisted-pull-ups',
-  'inverted-row',
+  'tractions-pronation',
+  'rowing-haltere',
   'dumbbell-reverse-fly',
-  'y-au-sol',
+  'superman',
   'hammer-curl',
   'hanging-knee-raise',
 ];
@@ -106,8 +107,7 @@ describe('catalogue d’exercices', () => {
       sets: 4,
       reps: '8-15',
       rest: 90,
-      img: 'assets/push-up-start.webp',
-      imgPeak: 'assets/push-up-peak.webp',
+      img: 'assets/pompes.webp',
     });
     expect(PROGRAM.D.exercises[5]).toMatchObject({
       name: 'Relevés de genoux suspendu',
@@ -123,10 +123,16 @@ describe('catalogue d’exercices', () => {
     expect(programSchema.parse(PROGRAM)).toEqual(PROGRAM);
   });
 
-  it('ajoute 12 exercices hors programme, avec des identifiants uniques en kebab-case', () => {
-    expect(CATALOG_ADDITIONS).toHaveLength(12);
+  it('ajoute 11 exercices hors programme, avec des identifiants uniques en kebab-case', () => {
+    expect(CATALOG_ADDITIONS).toHaveLength(11);
+    expect(MACHINE_EXERCISES).toHaveLength(4);
     expect(CATALOG).toHaveLength(
-      ALL_EXERCISES.length + 20 + CATALOG_ADDITIONS.length + GYM_EXERCISES.length
+      new Set([
+        ...ALL_EXERCISES.map((exercise) => exercise.id),
+        ...CATALOG_ADDITIONS.map((exercise) => exercise.id),
+        ...GYM_EXERCISES.map((exercise) => exercise.id),
+        ...MACHINE_EXERCISES.map((exercise) => exercise.id),
+      ]).size + 16
     );
     expect(CATALOG.slice(0, ALL_EXERCISES.length)).toEqual(ALL_EXERCISES);
 
@@ -151,6 +157,7 @@ describe('catalogue d’exercices', () => {
     const knownIds = new Set([
       ...ALL_EXERCISES.map((exercise) => exercise.id),
       ...CATALOG_ADDITIONS.map((exercise) => exercise.id),
+      ...MACHINE_EXERCISES.map((exercise) => exercise.id),
     ]);
     GYM_EXERCISES.forEach((exercise) => {
       expect(exercise.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -164,7 +171,7 @@ describe('catalogue d’exercices', () => {
   });
 
   it('renseigne des métadonnées valides et des défauts cohérents pour chaque ajout', () => {
-    [...CATALOG_ADDITIONS, ...GYM_EXERCISES].forEach((exercise) => {
+    [...CATALOG_ADDITIONS, ...GYM_EXERCISES, ...MACHINE_EXERCISES].forEach((exercise) => {
       expect(exercise.name.length).toBeGreaterThan(0);
       expect(exercise.muscles.length).toBeGreaterThan(0);
       expect(exercise.muscleGroups.length).toBeGreaterThan(0);
@@ -216,15 +223,10 @@ describe('catalogue d’exercices', () => {
     expect(findCatalogExercise('toString')).toBeUndefined();
   });
 
-  it('illustre les 55 exercices illustrés du catalogue, y-au-sol sans image', () => {
-    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(CATALOG.length - 1);
+  it('illustre tous les exercices du catalogue', () => {
+    expect(Object.keys(EXERCISE_IMAGES)).toHaveLength(CATALOG.length);
     CATALOG.forEach((exercise) => {
-      if (!exercise.img) {
-        expect(exercise.id).toBe('y-au-sol');
-        expect(getExerciseImage(exercise.id)).toBeUndefined();
-        expect(hasExerciseImage(exercise.id)).toBe(false);
-        return;
-      }
+      expect(exercise.img).toBeDefined();
       expect(getExerciseImage(exercise.id)).toBeDefined();
       expect(hasExerciseImage(exercise.id)).toBe(true);
       expect(EXERCISE_IMAGES).toHaveProperty(exercise.id);
@@ -282,13 +284,7 @@ describe('recherche et filtres du catalogue', () => {
       filterExercises({ muscleGroup: 'dos', equipment: 'pull-up-bar' }).map(
         (exercise) => exercise.id
       )
-    ).toEqual([
-      'scapular-pull-ups',
-      'pull-up',
-      'negative-pull-ups',
-      'assisted-pull-ups',
-      'tractions-pronation',
-    ]);
+    ).toEqual(['scapular-pull-ups', 'pull-up', 'negative-pull-ups', 'tractions-pronation']);
 
     const combined = filterExercises({
       query: 'tirage',
@@ -323,7 +319,7 @@ describe('recherche et filtres du catalogue', () => {
 
   it('expose les valeurs de filtres disponibles avec leurs libellés', () => {
     expect(FILTER_MUSCLE_GROUPS).toEqual(MUSCLE_GROUPS);
-    expect(FILTER_EQUIPMENT).toEqual(EQUIPMENT_TYPES);
+    expect(FILTER_EQUIPMENT).toEqual(EQUIPMENT_TYPES.filter((equipment) => equipment !== 'table'));
     expect(FILTER_LEVELS).toEqual(EXERCISE_LEVELS);
     MUSCLE_GROUPS.forEach((group) => {
       expect(MUSCLE_GROUP_LABELS[group].length).toBeGreaterThan(0);

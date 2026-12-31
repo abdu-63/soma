@@ -39,7 +39,7 @@ const PUSH_A_EXERCISES: Exercise[] = [
 
 const PULL_A_EXERCISES: Exercise[] = [
   exercise('lat-pulldown'),
-  exercise('barbell-row'),
+  exercise('machine-high-row'),
   exercise('seated-cable-row'),
   exercise('face-pull'),
   exercise('ez-bar-curl'),
@@ -53,7 +53,7 @@ const LEGS_A_EXERCISES: Exercise[] = [
   exercise('romanian-deadlift'),
   exercise('leg-curl'),
   exercise('machine-calf-raise'),
-  exercise('cable-crunch'),
+  exercise('machine-seated-crunch'),
 ];
 
 const PUSH_B_EXERCISES: Exercise[] = [
@@ -76,13 +76,13 @@ const PULL_B_EXERCISES: Exercise[] = [
 ];
 
 const LEGS_B_EXERCISES: Exercise[] = [
-  exercise('deadlift'),
+  exercise('machine-reverse-hyperextension'),
   exercise('hack-squat'),
-  exercise('hip-thrust', { reps: '10-12', rest: 90 }),
+  exercise('machine-seated-hip-abduction'),
   exercise('leg-extension'),
   exercise('seated-leg-curl'),
   exercise('seated-calf-raise'),
-  exercise('cable-crunch', { reps: '15-20' }),
+  exercise('machine-seated-crunch', { reps: '15-20' }),
 ];
 
 const SESSIONS: Record<PplSessionId, ProgramSession> = {
